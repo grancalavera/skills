@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+#MISE description="Scan skills with NVIDIA SkillSpector (static analysis, no API key); defaults to every skill"
+#USAGE arg "[skill]" var=#true help="Skill folders to scan (default: every folder under ./skills)"
+"""Scan each skill with SkillSpector and report every finding before failing.
+
+A skill fails when SkillSpector rates it DO_NOT_INSTALL (risk score > 50, the
+CLI's own exit 1), when any active finding is HIGH or CRITICAL, or when the
+scan errors. Findings suppressed by .skillspector-baseline.yaml do not count,
+but the report still lists them with their reason.
+
+The task never stops at the first failing skill: it scans them all, prints a
+summary, and exits 1 at the end if any skill failed.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(os.environ.get("MISE_PROJECT_ROOT", Path(__file__).resolve().parents[2]))
+BASELINE = ROOT / ".skillspector-baseline.yaml"
+BLOCKING = {"HIGH", "CRITICAL"}
+IN_CI = os.environ.get("GITHUB_ACTIONS") == "true"
+
+
+def location(skill: Path, item: dict) -> tuple[str, int | None]:
+    loc = item.get("location") or {}
+    return str(skill / loc.get("file", "SKILL.md")), loc.get("start_line")
+
+
+def annotate(level: str, path: str, line: int | None, title: str, text: str) -> None:
+    if not IN_CI:
+        return
+    where = f"file={path}" + (f",line={line}" if line else "")
+    text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    print(f"::{level} {where},title={title}::{text}")
+
+
+def scan(skill: Path, out: Path) -> tuple[bool, str]:
+    cmd = [
+        "skillspector", "scan", str(skill), "--no-llm",
+        "--baseline", str(BASELINE), "--show-suppressed",
+        "--format", "json", "--output", str(out),
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode == 2 or not out.exists():
+        print(proc.stdout + proc.stderr)
+        return False, "scan error"
+
+    report = json.loads(out.read_text())
+    risk = report["risk_assessment"]
+    issues = report.get("issues", [])
+    suppressed = report.get("suppressed", [])
+    print(
+        f"score {risk['score']} | {risk['recommendation']} | "
+        f"max finding {risk['max_issue_severity']} | "
+        f"{len(issues)} active, {len(suppressed)} suppressed"
+    )
+
+    blocking = 0
+    for item in issues:
+        sev = item.get("severity", "LOW").upper()
+        path, line = location(skill, item)
+        where = f"{path}:{line}" if line else path
+        print(f"  [{sev}] {item['id']} {where}\n      {item.get('finding', '')}")
+        if item.get("remediation"):
+            print(f"      fix: {item['remediation']}")
+        if sev in BLOCKING:
+            blocking += 1
+        annotate(
+            "error" if sev in BLOCKING else "warning", path, line,
+            f"SkillSpector {item['id']} ({sev})", item.get("finding", ""),
+        )
+    for item in suppressed:
+        path, line = location(skill, item)
+        print(
+            f"  [suppressed {item.get('severity', '?')}] {item['id']} {path}\n"
+            f"      reason: {item.get('suppression_reason', '')}"
+        )
+
+    if proc.returncode == 1 or risk["recommendation"] == "DO_NOT_INSTALL":
+        return False, risk["recommendation"]
+    if blocking:
+        return False, f"{blocking} HIGH/CRITICAL finding(s)"
+    return True, risk["recommendation"]
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    skills = [Path(a) for a in args] or sorted(
+        p.relative_to(ROOT) for p in (ROOT / "skills").iterdir() if (p / "SKILL.md").is_file()
+    )
+    results: list[tuple[Path, bool, str]] = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for skill in skills:
+            print(f"::group::{skill}" if IN_CI else f"=== {skill}")
+            ok, verdict = scan(skill, Path(tmp) / f"{skill.name}.json")
+            if IN_CI:
+                print("::endgroup::")
+            results.append((skill, ok, verdict))
+
+    print("\nSummary")
+    for skill, ok, verdict in results:
+        print(f"  {'PASS' if ok else 'FAIL'}  {skill}  ({verdict})")
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(summary, "a") as fh:
+            fh.write("## SkillSpector\n\n| Skill | Result | Verdict |\n|---|---|---|\n")
+            for skill, ok, verdict in results:
+                fh.write(f"| `{skill}` | {'PASS' if ok else 'FAIL'} | {verdict} |\n")
+    failed = [s for s, ok, _ in results if not ok]
+    if failed:
+        print(f"\n{len(failed)} of {len(results)} skill(s) failed.")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
