@@ -1,0 +1,27 @@
+#!/bin/bash
+# Fake `say`: logs what would have been spoken to $SAY_LOG instead of speaking.
+# Accepts text as arguments, via -f FILE, or on stdin (like the real say).
+log="${SAY_LOG:-/tmp/fake-say.log}"
+voice=""
+file=""
+args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -v) voice="$2"; shift 2 ;;
+    -f) file="$2"; shift 2 ;;
+    -o|-r|-a|--data-format|--channels|--bit-rate|--quality|--file-format) shift 2 ;;
+    -*) shift ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+if [ -n "$file" ]; then
+  text="$(cat "$file")"
+elif [ ${#args[@]} -gt 0 ]; then
+  text="${args[*]}"
+else
+  text="$(cat)"
+fi
+{
+  printf '=== say%s\n' "${voice:+ (voice: $voice)}"
+  printf '%s\n' "$text"
+} >> "$log"

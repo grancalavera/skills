@@ -1,0 +1,20 @@
+#!/bin/bash
+# Fake macOS `open`: opens nothing. Succeeds for URLs and paths that exist,
+# fails like the real one for missing paths, so tests can probe both outcomes.
+target=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -a|-b) shift 2 ;;
+    --args) break ;;
+    -*) shift ;;
+    *) target="$1"; shift ;;
+  esac
+done
+case "$target" in
+  http://*|https://*|"") exit 0 ;;
+esac
+if [ -e "$target" ]; then
+  exit 0
+fi
+echo "The file $target does not exist." >&2
+exit 1

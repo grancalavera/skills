@@ -1,0 +1,27 @@
+# SkillSpector suppressions for `mise run scan`. See
+# https://github.com/NVIDIA/SkillSpector/blob/v2.13.7/docs/SUPPRESSION.md
+#
+# Each rule must name the rule id, the file, and the message, and say why the
+# finding is a false positive. `path` is relative to the skill folder.
+version: 2
+scanner_version: 2.13.7
+rules:
+  # youtube-transcript fetches third-party transcripts over the network by
+  # design. Accept that one capability for this skill only, until transcript
+  # screening lands: https://github.com/grancalavera/skills/issues/13
+  - id: LP1
+    path: scripts/youtube_transcript.py
+    message: "*capability 'network'*"
+    reason: >-
+      Fetching transcripts from YouTube is the skill's purpose; pending
+      transcript screening in grancalavera/skills#13.
+  # random-excerpt reads the file or folder the user points it at. That is
+  # the whole skill. SkillSpector flags it because `allowed-tools` only
+  # preapproves `Bash(python3 scripts/:*)` and has no file-read entry.
+  - id: LP1
+    path: scripts/random_excerpt.py
+    message: "*capability 'file_read'*"
+    reason: >-
+      Reading the user's chosen text file is the skill's purpose; the script
+      only reads, never writes or sends data anywhere.
+fingerprints: []
