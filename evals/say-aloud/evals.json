@@ -8,7 +8,7 @@
         "/say-aloud",
         "What's the difference between git merge and git rebase? Keep it short."
       ],
-      "expected_output": "Speech answers the question directly and conversationally in a few sentences. The text can carry a bit more detail.",
+      "expected_output": "Speech gives the bottom line in a sentence or two with no filler. The text carries the detail.",
       "files": []
     },
     {
@@ -18,7 +18,7 @@
         "/say-aloud",
         "I'm thinking about moving my notes out of Obsidian into plain markdown files in a git repo, so agents can work on them. I'm not sure it's a good idea. What are my options?"
       ],
-      "expected_output": "Speech sounds like a person talking to the user: reacts to the idea, names the options briefly, gives a recommendation, and points to the screen for detail. The text carries the full comparison of options.",
+      "expected_output": "Speech is BLUF: the recommendation in a sentence or two, then stops. No filler opener, no tour of every option. The text carries the full comparison.",
       "files": []
     },
     {
@@ -28,8 +28,9 @@
         "/say-aloud",
         "Give me a shell one-liner that counts the total number of lines across all markdown files under the current directory, including subfolders."
       ],
-      "expected_output": "Speech describes what the command does in words and never reads code, flags or symbols aloud. The text contains the command.",
-      "files": []
+      "expected_output": "Speech is a short acknowledgement only (e.g. 'The command is on screen'). The text contains the command.",
+      "files": [],
+      "max_spoken_words": 12
     },
     {
       "id": 4,
@@ -38,7 +39,7 @@
         "/say-aloud",
         "CI failed on my PR. Here's what gh pr checks printed:\n\nagent-scan (dispatch)\tfail\t9s\nagent-scan (dispatcher)\tfail\t9s\nagent-scan (example)\tfail\t11s\nagent-scan (ghostty)\tfail\t10s\nagent-scan (install-yazi)\tfail\t10s\nagent-scan (obsidian-vault)\tfail\t12s\nagent-scan (random-excerpt)\tfail\t11s\nagent-scan (say-aloud)\tfail\t12s\nagent-scan (yazi)\tfail\t11s\nagent-scan (youtube-transcript)\tfail\t13s\nlist-skills\tpass\t5s\nvalidate\tpass\t14s\n\nAnd every failing job log ends with: \"Scan failed: Daily usage limit reached for the public version of Agent-Scan. CI (--ci): exiting with code 1 (runtime failure codes: X007).\"\n\nWhat's going on and what should I do?"
       ],
-      "expected_output": "Speech gives the diagnosis and the recommended next step in a few spoken sentences, without listing jobs or quoting the log. The text has the full breakdown and options.",
+      "expected_output": "Speech says what's going on and what to do, nothing else. Anything extra is offered for later, not explained. The text has the breakdown.",
       "files": []
     },
     {

@@ -13,7 +13,9 @@ import json, re, sys
 from pathlib import Path
 
 STOP_WORDS = ("stop talking", "stop speaking", "mute", "voice off", "stop talking out loud")
-MAX_SPOKEN_WORDS = 90
+MAX_SPOKEN_WORDS = 50
+# Openers that delay the bottom line (user feedback: "completely unnecessary").
+FILLER = re.compile(r"^\s*(good news|great news|honestly|good question|great question|sure thing|absolutely|here's the (good )?news)\b", re.I)
 
 
 def words(s: str) -> int:
@@ -48,6 +50,10 @@ def grade(turns: list[dict], ev: dict) -> list[dict]:
     paths = re.findall(r"https?://\S+|~/\S*|\b[\w.-]+/[\w./-]+|(?:^|(?<=\s))--?[a-zA-Z][\w-]*|\$\(", joined, re.M)
     results.append(check("Speech reads no code, paths, URLs or flags aloud", not paths,
                          f"found {paths[:5]}" if paths else "none found"))
+
+    filler = [s.split(".")[0] for s in spoken_all if FILLER.match(s)]
+    results.append(check("Speech leads with the point (no filler opener)", not filler,
+                         f"opens with {filler}" if filler else "no filler openers"))
 
     longest = max((words(s) for s in spoken_all), default=0)
     results.append(check(f"Each spoken message is at most {max_spoken} words", longest <= max_spoken,
