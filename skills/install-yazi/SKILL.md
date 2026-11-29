@@ -22,7 +22,7 @@ Homebrew.
    check its state. Install it if it's missing, upgrade it if it's outdated, and leave it
    alone if it's current. Say which case applied. Upgrade only these packages, not
    everything else the user has installed. Besides the docs' list, the script installs
-   `glow` and `bat` (Homebrew formulae of the same names): requirement 8 uses them.
+   `glow` and `bat` (Homebrew formulae of the same names): requirement 7 uses them.
 5. **Show hidden files.** The script configures yazi to show hidden files by default. It
    keeps the user's existing yazi settings intact, and leaves the config untouched when
    hidden files are already shown.
@@ -51,30 +51,50 @@ Homebrew.
    `[[manager.prepend_keymap]]` forms. In the follow-ups, tell the user that `e` (or the
    key they already had) toggles the preview between full screen and normal, and that
    `max-current` or `max-parent` maximize the other panes instead.
-7. **Preview Markdown with yazi's built-in previewer.** The script adds no Markdown
-   previewer. yazi's built-in code previewer renders `.md` and `.markdown` in the preview
-   pane, as it does other text.
-
-   Migration: an earlier version of this script added this exact entry to
-   `~/.config/yazi/yazi.toml`:
+7. **Preview Markdown with glow and other text with bat.** The script installs the
+   official `piper` plugin with `ya pkg add yazi-rs/plugins:piper`, not the deprecated
+   `Reledia/glow.yazi`. It then adds these previewers to `~/.config/yazi/yazi.toml`, in
+   this order:
 
    ```toml
    [[plugin.prepend_previewers]]
    url = "*.{md,markdown}"
    run = 'piper -- CLICOLOR_FORCE=1 glow -w=$w -s=dark "$1"'
+
+   [[plugin.prepend_previewers]]
+   mime = "text/*"
+   run = 'piper -- bat -p --color=always "$1"'
+
+   [[plugin.prepend_previewers]]
+   mime = "application/{json,ndjson,javascript,mbox,wine-extension-ini}"
+   run = 'piper -- bat -p --color=always "$1"'
    ```
 
-   - When `yazi.toml` holds that exact entry, the script removes it and reports the
-     migration.
-   - Only an exact match counts as the script's own. The script leaves any other Markdown
-     previewer alone, and reports it.
-   - The script no longer installs the `piper` plugin. When `package.toml` already lists
-     `yazi-rs/plugins:piper`, the script leaves it installed: it never removes packages,
-     and the user may use `piper` elsewhere.
+   - yazi uses the first matching previewer. The Markdown entry must come first, ahead of
+     `text/*`, so `.md` gets glow, not bat. Match Markdown on `url`, not `mime`: `file`
+     reports Markdown as `text/plain`.
+   - The `mime` entries cover the types yazi's default config sends to its built-in `code`
+     and `json` previewers. `prepend_previewers` puts them ahead of those, so bat wins for
+     text and nothing else changes.
+   - `-s=dark` sets glow's style, because glow can't detect the terminal background inside
+     the pane. `$w` sizes glow to the pane. `CLICOLOR_FORCE=1` forces colour, because
+     glow runs outside a tty there.
+   - `piper` supports seeking, so yazi's default `J` and `K` (Shift+j, Shift+k) scroll the
+     preview while `j` and `k` keep moving the cursor.
 
-   Keep every other `[plugin]` entry intact.
-8. **Open text files with bat, and Markdown with glow.** The script adds a `pager` opener,
-   a `markdown` opener, and these open rules to `~/.config/yazi/yazi.toml`:
+   Idempotency: skip `ya pkg add` when `~/.config/yazi/package.toml` already lists
+   `yazi-rs/plugins:piper`. Add the Markdown entry only when no `prepend_previewers` entry
+   matches `*.md`. Add each `mime` entry only when no `prepend_previewers` entry has the
+   same `mime`. Insert new `mime` entries right after the Markdown entry, the script's or
+   the user's, so `text/*` never shadows it. When the user already previews Markdown or
+   text with something else, leave it and report it. Keep every other `[plugin]` entry
+   intact.
+8. **Keep yazi's default openers.** The script adds no opener and no open rule. Enter on
+   any text file, Markdown included, runs yazi's built-in `edit` opener, which opens
+   `$EDITOR`.
+
+   Migration: earlier versions of this script wrote these exact entries to
+   `~/.config/yazi/yazi.toml`:
 
    ```toml
    [opener]
@@ -88,35 +108,22 @@ Homebrew.
    [open]
    prepend_rules = [
      { url = "*.{md,markdown}", use = [ "markdown", "edit", "reveal" ] },
+     { url = "*.{md,markdown}", use = [ "edit", "reveal" ] },
      { mime = "text/*", use = [ "pager", "edit", "reveal" ] },
      { mime = "application/{json,ndjson,toml,yaml,xml,javascript,typescript,sql}", use = [ "pager", "edit", "reveal" ] },
      { mime = "inode/empty", use = [ "pager", "edit", "reveal" ] },
    ]
    ```
 
-   - yazi uses the first matching rule. The Markdown rule must come first, ahead of
-     `text/*`, so Enter on `.md` opens glow instead of `bat`. Match on `url`, not `mime`:
-     `file` reports Markdown as `text/plain`.
-   - `glow -p` renders the file in glow's pager (`$PAGER`, `less -r` by default), the way
-     `bat` pages other text. `edit` and `reveal` stay in the open menu, so `$EDITOR` is
-     one keypress away.
+   - The script removes each of these entries it finds, exactly as written above, and
+     reports the migration. It removes a `[opener]` or `[open]` table, or the
+     `prepend_rules` key, only when the removal leaves it empty.
+   - Only an exact match counts as the script's own. The script leaves every other opener
+     and open rule alone, and reports any that route text or Markdown away from `edit`.
 
-   Idempotency: add each opener only when `[opener]` has no key of that name. Add each
-   `mime` rule only when no rule with the same `mime` exists. Add the Markdown rule, at
-   the top of `prepend_rules`, only when no rule's `url` matches `*.md`. Insert new `mime`
-   rules right after the Markdown rule, the script's or the user's, so `text/*` never
-   shadows it. Check the result with yazi's first-match order before writing. Keep every
-   other `[opener]` and `[open]` entry intact.
-
-   Migration: when the first Markdown rule is exactly
-   `{ url = "*.{md,markdown}", use = [ "edit", "reveal" ] }`, which an earlier version of
-   this script wrote, replace it in place with the glow rule and report the migration.
-   Any other rule whose `url` matches `*.md` belongs to the user: leave it and print a
-   notice.
-
-   In the follow-ups, tell the user that the preview pane renders Markdown with yazi's
-   built-in previewer, that Enter on Markdown opens glow, and that other text files open
-   in `bat`.
+   In the follow-ups, tell the user that the preview pane renders Markdown with glow and
+   other text with bat, that `J` and `K` scroll the preview, and that Enter opens files
+   in `$EDITOR`, as in stock yazi.
 9. **Add the `y` shell wrapper.** Take yazi's documented `y` wrapper (it changes the
    shell's directory to yazi's on exit) from the docs, and add one change: yazi starts
    with a client ID derived from the terminal's tty, so the `yazi` skill can find and
@@ -163,10 +170,11 @@ The script installs any tool it relies on before first using it.
 - yazi shows hidden files by default, and the user's other yazi settings are unchanged.
 - The `toggle-pane` plugin is installed, and `e` (or the key the user already had)
   maximizes or restores the preview pane through exactly one keymap entry.
-- Hovering a `.md` or `.markdown` file shows yazi's built-in preview. `yazi.toml` holds no
-  glow or `piper` previewer entry from the script.
-- Enter on a `.md` or `.markdown` file opens glow. Enter on other text, JSON/TOML and
-  empty files opens `bat`. `yazi.toml` holds no duplicate opener or open rule.
+- Hovering a `.md` or `.markdown` file shows glow-rendered Markdown in the preview pane.
+  Hovering other text or JSON shows bat output. `J` and `K` scroll either preview.
+  `yazi.toml` holds no duplicate previewer entry.
+- Enter on any text file opens `$EDITOR` through yazi's default openers. `yazi.toml`
+  holds no opener or open rule from the script.
 - The shell rc file holds exactly one `y` wrapper block, starting yazi with the
   tty-derived client ID, unless the user already had their own `y`.
 - Run a second time, it changes nothing and reports each step as already done.

@@ -6,8 +6,8 @@ The script also:
 
 - shows hidden files
 - binds `e` to maximize the preview pane
-- previews Markdown with [glow](https://github.com/charmbracelet/glow)
-- opens text files in [bat](https://github.com/sharkdp/bat)
+- previews Markdown with [glow](https://github.com/charmbracelet/glow) and other text with [bat](https://github.com/sharkdp/bat); `J`/`K` scroll the preview
+- keeps yazi's default openers, so Enter opens your editor
 - adds the `y` shell wrapper that the `yazi` skill reuses
 
 Reruns change nothing.
