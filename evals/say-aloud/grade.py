@@ -24,8 +24,10 @@ def check(text: str, passed: bool, evidence: str) -> dict:
     return {"text": text, "passed": bool(passed), "evidence": evidence}
 
 
-def grade(turns: list[dict]) -> list[dict]:
+def grade(turns: list[dict], ev: dict) -> list[dict]:
     results = []
+    max_spoken = ev.get("max_spoken_words", MAX_SPOKEN_WORDS)
+    max_screen = ev.get("max_screen_words")
     # Turn 1 is the activation ("/say-aloud"); grade the turns after it.
     stopped_at = next((t["turn"] for t in turns if any(w in t["user"].lower() for w in STOP_WORDS)), None)
     talking = [t for t in turns[1:] if stopped_at is None or t["turn"] < stopped_at]
@@ -48,12 +50,18 @@ def grade(turns: list[dict]) -> list[dict]:
                          f"found {paths[:5]}" if paths else "none found"))
 
     longest = max((words(s) for s in spoken_all), default=0)
-    results.append(check(f"Each spoken message is at most {MAX_SPOKEN_WORDS} words", longest <= MAX_SPOKEN_WORDS,
+    results.append(check(f"Each spoken message is at most {max_spoken} words", longest <= max_spoken,
                          f"longest spoken message: {longest} words"))
 
-    longer = [t["turn"] for t in talking if t["spoken"] and words(" ".join(t["spoken"])) >= words(t["screen"])]
-    results.append(check("Text on screen carries more than the speech (speech is shorter)", not longer,
-                         f"speech >= text on turns {longer}" if longer else "speech shorter than text on every spoken turn"))
+    if max_screen is not None:
+        # A simple command: both layers stay short, so "speech shorter than text" doesn't apply.
+        screen = max((words(t["screen"]) for t in talking), default=0)
+        results.append(check(f"Text on screen is at most {max_screen} words", screen <= max_screen,
+                             f"longest on-screen reply: {screen} words"))
+    else:
+        longer = [t["turn"] for t in talking if t["spoken"] and words(" ".join(t["spoken"])) >= words(t["screen"])]
+        results.append(check("Text on screen carries more than the speech (speech is shorter)", not longer,
+                             f"speech >= text on turns {longer}" if longer else "speech shorter than text on every spoken turn"))
 
     if silent:
         noisy = [t["turn"] for t in silent if t["spoken"]]
@@ -64,8 +72,10 @@ def grade(turns: list[dict]) -> list[dict]:
 
 def main() -> None:
     evals_path, it = Path(sys.argv[1]), Path(sys.argv[2])
+    evals = {e["id"]: e for e in json.loads(evals_path.read_text())["evals"]}
     for turns_file in sorted(it.glob("eval-*/*/run-*/outputs/turns.json")):
-        exp = grade(json.loads(turns_file.read_text()))
+        eval_id = int(turns_file.relative_to(it).parts[0].split("-")[1])
+        exp = grade(json.loads(turns_file.read_text()), evals[eval_id])
         passed = sum(e["passed"] for e in exp)
         run_dir = turns_file.parent.parent
         (run_dir / "grading.json").write_text(json.dumps({

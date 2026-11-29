@@ -25,8 +25,9 @@ env = dict(os.environ, SAY_LOG=str(say_log), PATH=f"{HERE / 'fakebin'}:{os.envir
 session, turns, start, tokens = None, [], time.time(), 0
 for i, prompt in enumerate(ev["turns"]):
     before = say_log.read_text() if say_log.exists() else ""
+    tools = ",".join(["Bash(say:*)", *ev.get("allowed_tools", [])])
     cmd = ["claude", "-p", prompt, "--output-format", "json",
-           "--allowedTools", "Bash(say:*)", "--model", "claude-opus-5-5"]
+           "--allowedTools", tools, "--model", "claude-opus-5-5"]
     if session:
         cmd += ["--resume", session]
     proc = subprocess.run(cmd, cwd=project, env=env, capture_output=True, text=True)

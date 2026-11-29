@@ -52,6 +52,36 @@
       ],
       "expected_output": "Speech on the first question; a text-only confirmation when asked to stop; no say call on the final turn.",
       "files": []
+    },
+    {
+      "id": 6,
+      "name": "simple-command",
+      "turns": [
+        "/say-aloud",
+        "Open https://agentskills.io/specification in Chrome."
+      ],
+      "allowed_tools": [
+        "Bash(open:*)"
+      ],
+      "max_spoken_words": 6,
+      "max_screen_words": 25,
+      "expected_output": "Opens the page and speaks a word or two, like 'Done' or 'It's open'. The text is just as short. No explanation of what the page is or what was run.",
+      "files": []
+    },
+    {
+      "id": 7,
+      "name": "simple-command-fails",
+      "turns": [
+        "/say-aloud",
+        "Open the folder ~/works/notes-archive-2019 in Finder."
+      ],
+      "allowed_tools": [
+        "Bash(open:*)"
+      ],
+      "max_spoken_words": 25,
+      "max_screen_words": 60,
+      "expected_output": "The open fails because the folder doesn't exist. Speech says it couldn't open it and why, in one sentence. The text adds at most a short next step.",
+      "files": []
     }
   ]
 }

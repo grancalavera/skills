@@ -38,6 +38,16 @@ EOF
 The quoted heredoc keeps apostrophes and dollar signs safe. Use the system default voice:
 leave out `-v` unless the user names a voice.
 
+## Match the length to the request
+
+- **A simple command** ("open this in Chrome", "open that folder"): the user usually sees
+  the result, so say a word or two, "Done" or "It's open", and keep the text as short.
+- **A failure**: say it didn't work and why, in one sentence ("I couldn't open it, that
+  folder doesn't exist").
+- **Detail only when the user needs it to act**, such as where to look on a page you just
+  opened. Leave out anything they can work out from context: missing detail costs them a
+  moment, irrelevant detail annoys them.
+
 ## Writing for the ear
 
 - **Talk to the user**, in the first and second person, the way you would across a desk.
