@@ -14,6 +14,11 @@ while [ $# -gt 0 ]; do
     *) args+=("$1"); shift ;;
   esac
 done
+if [ "$voice" = "?" ]; then
+  # Voice listing, like the real `say -v '?'`. Not speech, so don't log it.
+  echo "Jamie (Premium)     en_GB    # Hello! My name is Jamie."
+  exit 0
+fi
 if [ -n "$file" ]; then
   text="$(cat "$file")"
 elif [ ${#args[@]} -gt 0 ]; then
