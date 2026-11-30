@@ -2,7 +2,7 @@
 name: say-aloud
 description: Reads each reply out loud on macOS with the `say` command. Use when the user asks to hear replies, or turn on voice output or speech.
 compatibility: macOS only. Requires the built-in `say` command.
-allowed-tools: Bash(say:*)
+allowed-tools: Bash(say:*) Bash(grep:*)
 ---
 
 # Say Aloud
@@ -19,13 +19,18 @@ bottom line through `say`, until the user asks you to stop.
 `say` runs before the text appears, because a tool call cannot follow your final message.
 
 ```bash
-say <<'EOF'
+voice=(); say -v '?' | grep -q '^Jamie (Premium) ' && voice=(-v 'Jamie (Premium)')
+say "${voice[@]}" <<'EOF'
 The build broke on a missing environment variable. Add it to the staging config and redeploy.
 EOF
 ```
 
-The quoted heredoc keeps apostrophes and dollar signs safe. Use the system default voice:
-leave out `-v` unless the user names a voice.
+The quoted heredoc keeps apostrophes and dollar signs safe.
+
+Speak with the Jamie (Premium) voice. When it isn't installed, fall back to the system
+default by leaving out `-v`. Check first, as the first line above does: given a voice it
+doesn't have, `say` still exits 0 and picks some other voice, not the system default.
+If the user names a different voice, use that one instead.
 
 ## The spoken bottom line
 
