@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Make <root>/projects/ match the projects in workspace.toml.
+
+The root is the nearest directory, from the current one upward, that holds
+workspace.toml. For each project: clone it if missing, otherwise fast-forward
+its default branch from origin. Skips (and reports) anything it can't update
+safely. Exits 1 if anything needs attention.
+
+Usage: sync
+"""
+
+import sys
+
+if sys.version_info < (3, 11):
+    sys.exit("Needs Python 3.11+ (tomllib). Pin one in the workspace, e.g. python = \"3.13\" under [tools] in mise.toml.")
+
+import shutil
+import subprocess
+import tomllib
+from pathlib import Path
+
+CONFIG = "workspace.toml"
+DEFAULT_BRANCH = "main"
+
+problems: list[str] = []
+
+
+def find_root() -> Path:
+    for directory in [Path.cwd(), *Path.cwd().parents]:
+        if (directory / CONFIG).is_file():
+            return directory
+    sys.exit(f"No {CONFIG} found in {Path.cwd()} or any parent directory.")
+
+
+def git(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+
+
+def last_line(text: str) -> str:
+    lines = text.strip().splitlines()
+    return lines[-1] if lines else "no output"
+
+
+def problem(name: str, message: str) -> None:
+    problems.append(f"{name}: {message}")
+    print(f"  ✗ {name}: {message}")
+
+
+def load_projects(root: Path) -> dict[str, tuple[str, str]]:
+    try:
+        data = tomllib.loads((root / CONFIG).read_text())
+    except tomllib.TOMLDecodeError as err:
+        sys.exit(f"{CONFIG} is invalid: {err}")
+    projects = {}
+    for name, entry in data.get("projects", {}).items():
+        remote = entry.get("remote") if isinstance(entry, dict) else None
+        if not remote:
+            problem(name, f'no remote in {CONFIG}. Add remote = "<url>" under [projects.{name}]')
+            continue
+        projects[name] = (remote, entry.get("branch", DEFAULT_BRANCH))
+    return projects
+
+
+def clone(name: str, remote: str, branch: str, path: Path) -> None:
+    result = git("clone", "--branch", branch, "--", remote, str(path))
+    if result.returncode != 0:
+        problem(name, f"clone failed: {last_line(result.stderr)}")
+    else:
+        print(f"  ✓ {name}: cloned")
+
+
+def update(root: Path, name: str, remote: str, branch: str, path: Path) -> None:
+    where = path.relative_to(root)
+    if git("rev-parse", "--show-toplevel", cwd=path).stdout.strip() != str(path.resolve()):
+        return problem(name, f"{where} exists but isn't a Git repo")
+    origin = git("remote", "get-url", "origin", cwd=path)
+    if origin.returncode != 0:
+        return problem(name, f"no origin remote. Run: git -C {where} remote add origin {remote}")
+    if origin.stdout.strip() != remote:
+        return problem(name, f"origin is {origin.stdout.strip()}, but {CONFIG} says {remote}")
+    current = git("branch", "--show-current", cwd=path).stdout.strip()
+    if current != branch:
+        return problem(name, f"checked out on '{current or 'detached HEAD'}', not {branch}")
+    if git("status", "--porcelain", cwd=path).stdout.strip():
+        return problem(name, "has uncommitted changes")
+    fetch = git("fetch", "origin", branch, cwd=path)
+    if fetch.returncode != 0:
+        return problem(name, f"fetch failed: {last_line(fetch.stderr)}")
+    before = git("rev-parse", "HEAD", cwd=path).stdout.strip()
+    if git("merge", "--ff-only", f"origin/{branch}", cwd=path).returncode != 0:
+        return problem(name, f"local {branch} has diverged from origin/{branch}")
+    after = git("rev-parse", "HEAD", cwd=path).stdout.strip()
+    print(f"  ✓ {name}: {'updated' if before != after else 'up to date'}")
+
+
+def main() -> None:
+    if len(sys.argv) > 1:
+        sys.exit("Usage: sync")
+    if not shutil.which("git"):
+        sys.exit("git not found. Install it (xcode-select --install) and run again.")
+    root = find_root()
+    projects_dir = root / "projects"
+    projects = load_projects(root)
+    projects_dir.mkdir(exist_ok=True)
+    for name, (remote, branch) in projects.items():
+        path = projects_dir / name
+        if path.exists():
+            update(root, name, remote, branch, path)
+        else:
+            clone(name, remote, branch, path)
+    for path in sorted(p for p in projects_dir.iterdir() if p.is_dir()):
+        if path.name not in projects:
+            problem(path.name, f"in projects/ but not in {CONFIG}")
+    if problems:
+        print(f"\n{len(problems)} project(s) need attention.")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,552 @@
+#!/usr/bin/env python3
+"""One stateless reconcile pass over the workspace board.
+
+Reads workspace.toml from the workspace root (the nearest directory, from the
+current one upward, that holds it) and, under the user's gh login:
+
+1. Adds open PRs of every GitHub project (except board = false) missing from the board (draft ->
+   in-progress, ready -> in-review), and open sub-issues of board issues
+   (-> needs-triage).
+2. Makes terminal moves: PR merged or issue closed as completed -> done;
+   PR closed unmerged or issue closed as not planned -> wontfix.
+   A role the board does not map is skipped. No other card moves.
+3. Removes worktrees under worktrees/ whose PR merged or closed, and deletes
+   their branch once the PR holds the branch tip (squash-merge safe).
+4. Rewrites <root>/scratchpad/board-drift.md when the drift report changes.
+5. Prints one JSON object on stdout: eligible ready-for-agent items, pending
+   agent outcomes, the release PR, and what it changed.
+
+Exit 0 on success, 1 on bad usage or config, 2 when GitHub fails or times out.
+
+Usage: reconcile [--in-flight URL]... [--dry-run] [--timeout SECONDS]
+"""
+
+import sys
+
+if sys.version_info < (3, 11):
+    sys.exit("Needs Python 3.11+ (tomllib). Pin one in the workspace, e.g. python = \"3.13\" under [tools] in mise.toml.")
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import tomllib
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+CONFIG = "workspace.toml"
+ROLES = ("needs-triage", "needs-info", "ready-for-agent", "ready-for-human",
+         "in-progress", "in-review", "done", "wontfix")
+MARKER = re.compile(r"^> 🤖 Posted by an agent(?: · (\S+))?")
+OUTCOMES = {"review", "needs-info", "ready-for-human", "failed"}
+STALL = timedelta(hours=2)
+FAILED_CHECKS = {"FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"}
+GITHUB_REMOTE = re.compile(r"github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?/?$")
+
+
+class GitHubError(Exception):
+    pass
+
+
+# ---------- config ----------
+
+def find_root() -> Path:
+    for directory in [Path.cwd(), *Path.cwd().parents]:
+        if (directory / CONFIG).is_file():
+            return directory
+    fail(f"No {CONFIG} found in {Path.cwd()} or any parent directory.")
+
+
+def fail(message: str, code: int = 1):
+    print(message, file=sys.stderr)
+    sys.exit(code)
+
+
+def load_config(root: Path) -> dict:
+    try:
+        data = tomllib.loads((root / CONFIG).read_text())
+    except tomllib.TOMLDecodeError as err:
+        fail(f"{CONFIG} is invalid: {err}")
+    board = data.get("board")
+    if not board:
+        fail(f"{CONFIG} has no [board]; nothing to reconcile.")
+    for key in ("owner", "number", "project-id", "status-field-id"):
+        if key not in board:
+            fail(f"{CONFIG} [board] lacks {key}.")
+    lanes = board.get("lanes", {})
+    unknown = set(lanes) - set(ROLES)
+    if unknown:
+        fail(f"{CONFIG} [board.lanes] has unknown roles: {', '.join(sorted(unknown))}. Roles: {', '.join(ROLES)}.")
+    projects, on_board = {}, set()
+    for name, entry in data.get("projects", {}).items():
+        entry = entry if isinstance(entry, dict) else {}
+        match = GITHUB_REMOTE.search(entry.get("remote", ""))
+        projects[name] = f"{match[1]}/{match[2]}" if match else None
+        if match and entry.get("board", True):
+            on_board.add(projects[name])
+    release = data.get("release")
+    if release and not {"project", "branch", "title"} <= set(release):
+        fail(f"{CONFIG} [release] needs project, branch and title.")
+    if release and not projects.get(release["project"]):
+        fail(f"{CONFIG} [release] project {release['project']} is not a GitHub project in [projects].")
+    return {"board": board, "lanes": lanes, "projects": projects, "board_repos": on_board, "release": release}
+
+
+# ---------- GitHub ----------
+
+def graphql(query: str, variables: dict, timeout: int) -> dict:
+    try:
+        result = subprocess.run(
+            ["gh", "api", "graphql", "--input", "-"],
+            input=json.dumps({"query": query, "variables": variables}),
+            capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise GitHubError(f"gh api graphql timed out after {timeout} s")
+    try:
+        body = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        raise GitHubError(f"gh api graphql failed: {result.stderr.strip() or result.stdout.strip()}")
+    if body.get("errors") and not body.get("data"):
+        raise GitHubError("; ".join(e.get("message", "?") for e in body["errors"]))
+    return body
+
+
+COMMENTS = "comments(last: 30) { nodes { url body createdAt author { login } } }"
+ITEM_FIELDS = f"""
+  id isArchived
+  status: fieldValueByName(name: "Status") {{
+    ... on ProjectV2ItemFieldSingleSelectValue {{ optionId updatedAt }}
+  }}
+  content {{
+    __typename
+    ... on DraftIssue {{ title }}
+    ... on Issue {{
+      id url number title state stateReason updatedAt
+      repository {{ nameWithOwner }}
+      assignees(first: 10) {{ nodes {{ login }} }}
+      blockedBy(first: 20) {{ nodes {{ url state }} }}
+      subIssues(first: 50) {{ nodes {{ id url state }} }}
+      {COMMENTS}
+    }}
+    ... on PullRequest {{
+      id url number title state merged isDraft headRefName updatedAt
+      repository {{ nameWithOwner }}
+      assignees(first: 10) {{ nodes {{ login }} }}
+      reviews(last: 20) {{ nodes {{ state submittedAt }} }}
+      commits(last: 1) {{ nodes {{ commit {{ statusCheckRollup {{ contexts(first: 50) {{ nodes {{
+        __typename
+        ... on CheckRun {{ name conclusion completedAt }}
+        ... on StatusContext {{ context state createdAt }}
+      }} }} }} }} }} }}
+      {COMMENTS}
+    }}
+  }}
+"""
+
+BOARD_PAGE = f"""
+  repositoryOwner(login: $owner) {{ ... on ProjectV2Owner {{ projectV2(number: $number) {{
+    items(first: 100, after: $cursor) {{ pageInfo {{ hasNextPage endCursor }} nodes {{ {ITEM_FIELDS} }} }}
+  }} }} }}
+"""
+
+
+def gql_string(value: str) -> str:
+    return json.dumps(value)
+
+
+def repo_args(full_name: str) -> str:
+    owner, name = full_name.split("/")
+    return f"owner: {gql_string(owner)}, name: {gql_string(name)}"
+
+
+def read_github(config: dict, worktrees: list[dict], timeout: int) -> dict:
+    """Board items (all pages), open PRs per repo, and PRs per worktree branch, in as few queries as possible."""
+    repos = sorted(config["board_repos"])
+    extra = ["viewer { login }"]
+    for i, repo in enumerate(repos):
+        extra.append(f"""r{i}: repository({repo_args(repo)}) {{ nameWithOwner
+          pullRequests(states: OPEN, first: 100) {{ nodes {{ id url number isDraft headRefName headRefOid }} }} }}""")
+    for i, wt in enumerate(worktrees):
+        if wt["repo"] and wt["branch"]:
+            extra.append(f"""w{i}: repository({repo_args(wt['repo'])}) {{
+              pullRequests(headRefName: {gql_string(wt['branch'])}, first: 5, orderBy: {{field: CREATED_AT, direction: DESC}}) {{
+                nodes {{ url state headRefOid }} }} }}""")
+    variables = {"owner": config["board"]["owner"], "number": int(config["board"]["number"]), "cursor": None}
+    query = f"query($owner: String!, $number: Int!, $cursor: String) {{ {BOARD_PAGE} {' '.join(extra)} }}"
+    first = graphql(query, variables, timeout)
+    data = first["data"]
+    project = (data.get("repositoryOwner") or {}).get("projectV2")
+    if not project:
+        raise GitHubError(f"board {config['board']['owner']}/{config['board']['number']} not found or not readable")
+    items = list(project["items"]["nodes"])
+    page = project["items"]["pageInfo"]
+    page_query = f"query($owner: String!, $number: Int!, $cursor: String) {{ {BOARD_PAGE} }}"
+    while page["hasNextPage"]:
+        variables["cursor"] = page["endCursor"]
+        more = graphql(page_query, variables, timeout)["data"]["repositoryOwner"]["projectV2"]["items"]
+        items += more["nodes"]
+        page = more["pageInfo"]
+    open_prs = {}
+    for i, repo in enumerate(repos):
+        node = data.get(f"r{i}")
+        open_prs[repo] = node["pullRequests"]["nodes"] if node else []
+    for i, wt in enumerate(worktrees):
+        node = data.get(f"w{i}")
+        wt["prs"] = node["pullRequests"]["nodes"] if node else []
+    return {"viewer": data["viewer"]["login"], "items": [i for i in items if not i["isArchived"]],
+            "open_prs": open_prs, "warnings": [e.get("message", "?") for e in first.get("errors", [])]}
+
+
+def add_items(config: dict, additions: list[dict], timeout: int) -> None:
+    """Add each content to the board, then set its lane. Fills addition['item'] or addition['error']."""
+    if not additions:
+        return
+    project = config["board"]["project-id"]
+    body = " ".join(
+        f"a{i}: addProjectV2ItemById(input: {{projectId: {gql_string(project)}, contentId: {gql_string(a['content_id'])}}}) {{ item {{ id }} }}"
+        for i, a in enumerate(additions))
+    data = graphql(f"mutation {{ {body} }}", {}, timeout).get("data") or {}
+    for i, a in enumerate(additions):
+        node = data.get(f"a{i}")
+        if node:
+            a["item"] = node["item"]["id"]
+        else:
+            a["error"] = "could not add to the board"
+    set_lanes(config, [a for a in additions if a.get("item") and a.get("option")], timeout)
+
+
+def set_lanes(config: dict, moves: list[dict], timeout: int) -> None:
+    """Set Status for each move ({item, option}). Marks move['error'] on failure."""
+    if not moves:
+        return
+    board = config["board"]
+    body = " ".join(
+        f"""m{i}: updateProjectV2ItemFieldValue(input: {{projectId: {gql_string(board['project-id'])},
+            itemId: {gql_string(m['item'])}, fieldId: {gql_string(board['status-field-id'])},
+            value: {{singleSelectOptionId: {gql_string(m['option'])}}}}}) {{ projectV2Item {{ id }} }}"""
+        for i, m in enumerate(moves))
+    data = graphql(f"mutation {{ {body} }}", {}, timeout).get("data") or {}
+    for i, m in enumerate(moves):
+        if not data.get(f"m{i}"):
+            m["error"] = "could not set Status"
+
+
+# ---------- helpers ----------
+
+def parse_time(value: str | None) -> datetime | None:
+    return datetime.fromisoformat(value.replace("Z", "+00:00")) if value else None
+
+
+def role_of(option: str | None, lanes: dict) -> str | None:
+    """The first role mapped to this option, in ROLES order."""
+    return next((r for r in ROLES if lanes.get(r) == option), None) if option else None
+
+
+def in_lane(item: dict, role: str, lanes: dict) -> bool:
+    return role in lanes and (item.get("status") or {}).get("optionId") == lanes[role]
+
+
+def cut_off(item: dict) -> datetime:
+    return parse_time((item.get("status") or {}).get("updatedAt")) or datetime.min.replace(tzinfo=timezone.utc)
+
+
+def marker(comment: dict) -> tuple[bool, str | None]:
+    match = MARKER.match(comment.get("body") or "")
+    return (bool(match), match[1] if match else None)
+
+
+def label(content: dict) -> str:
+    return f"{content['repository']['nameWithOwner']}#{content['number']}"
+
+
+# ---------- passes ----------
+
+def terminal_target(content: dict) -> tuple[str, str] | None:
+    kind = content["__typename"]
+    if kind == "PullRequest" and content["state"] == "MERGED":
+        return "done", "PR merged"
+    if kind == "PullRequest" and content["state"] == "CLOSED":
+        return "wontfix", "PR closed unmerged"
+    if kind == "Issue" and content["state"] == "CLOSED":
+        if content.get("stateReason") in ("NOT_PLANNED", "DUPLICATE"):
+            return "wontfix", f"issue closed as {content['stateReason'].lower().replace('_', ' ')}"
+        return "done", "issue closed as completed"
+    return None
+
+
+def plan_terminal_moves(items: list[dict], lanes: dict) -> list[dict]:
+    moves = []
+    for item in items:
+        content = item.get("content")
+        if not content or content["__typename"] == "DraftIssue":
+            continue
+        target = terminal_target(content)
+        if not target or target[0] not in lanes:
+            continue
+        role, reason = target
+        current = (item.get("status") or {}).get("optionId")
+        if current == lanes[role]:
+            continue
+        moves.append({"url": content["url"], "item": item["id"], "option": lanes[role],
+                      "from": role_of(current, lanes), "to": role, "reason": reason})
+    return moves
+
+
+def plan_additions(items: list[dict], open_prs: dict, lanes: dict) -> list[dict]:
+    on_board = {i["content"]["id"] for i in items if i.get("content") and "id" in i["content"]}
+    additions = []
+    for prs in open_prs.values():
+        for pr in prs:
+            if pr["id"] not in on_board:
+                role = "in-progress" if pr["isDraft"] else "in-review"
+                additions.append({"url": pr["url"], "content_id": pr["id"], "to": role,
+                                  "option": lanes.get(role), "reason": "open PR not on the board"})
+                on_board.add(pr["id"])
+    for item in items:
+        content = item.get("content") or {}
+        for sub in (content.get("subIssues") or {}).get("nodes", []):
+            if sub["state"] == "OPEN" and sub["id"] not in on_board:
+                additions.append({"url": sub["url"], "content_id": sub["id"], "to": "needs-triage",
+                                  "option": lanes.get("needs-triage"), "reason": f"open sub-issue of {content['url']}"})
+                on_board.add(sub["id"])
+    return additions
+
+
+def eligible_items(items: list[dict], lanes: dict, viewer: str, in_flight: set[str], drift: list[str]) -> list[dict]:
+    eligible = []
+    for item in items:
+        if not in_lane(item, "ready-for-agent", lanes):
+            continue
+        content = item.get("content")
+        if not content:
+            continue
+        if content["__typename"] == "DraftIssue":
+            drift.append(f"- ready-for-agent: draft item \"{content['title']}\" (skipped; convert it to an issue)")
+            continue
+        if content["state"] != "OPEN" or content["url"] in in_flight:
+            continue
+        others = [a["login"] for a in content["assignees"]["nodes"] if a["login"] != viewer]
+        if others:
+            drift.append(f"- ready-for-agent: [{label(content)}]({content['url']}) assigned to {', '.join(others)} (skipped)")
+            continue
+        blockers = [b["url"] for b in (content.get("blockedBy") or {}).get("nodes", []) if b["state"] == "OPEN"]
+        if blockers:
+            continue
+        eligible.append({"url": content["url"], "type": content["__typename"], "title": content["title"],
+                         "item": item["id"], "moved_at": (item.get("status") or {}).get("updatedAt")})
+    return eligible
+
+
+def pending_outcomes(items: list[dict], lanes: dict, in_flight: set[str]) -> tuple[list[dict], set[str]]:
+    """Agent outcomes in marker lines newer than the card's last move, on in-progress cards with no running agent."""
+    found, urls = [], set()
+    for item in items:
+        content = item.get("content") or {}
+        if not in_lane(item, "in-progress", lanes) or content.get("url") in in_flight or content.get("state") != "OPEN":
+            continue
+        since = cut_off(item)
+        for comment in reversed(content.get("comments", {}).get("nodes", [])):
+            is_marker, outcome = marker(comment)
+            if parse_time(comment["createdAt"]) <= since:
+                break
+            if is_marker and outcome in OUTCOMES:
+                found.append({"url": content["url"], "item": item["id"], "outcome": outcome,
+                              "comment": comment["url"], "at": comment["createdAt"]})
+                urls.add(content["url"])
+                break
+    return found, urls
+
+
+def drift_for_items(items: list[dict], lanes: dict, in_flight: set[str], outcome_urls: set[str], now: datetime) -> list[str]:
+    drift = []
+    for item in items:
+        content = item.get("content")
+        if not content or content["__typename"] == "DraftIssue" or content["state"] != "OPEN":
+            continue
+        since = cut_off(item)
+        link = f"[{label(content)}]({content['url']})"
+        if in_lane(item, "in-progress", lanes) and content["url"] not in in_flight and content["url"] not in outcome_urls:
+            last = max(since, parse_time(content["updatedAt"]))
+            if now - last > STALL:
+                drift.append(f"- in-progress: {link} has no running agent and no activity since {last:%Y-%m-%d %H:%M} UTC (possibly stalled)")
+        if in_lane(item, "needs-info", lanes) or in_lane(item, "ready-for-human", lanes):
+            comments = content.get("comments", {}).get("nodes", [])
+            hand_back = max([parse_time(c["createdAt"]) for c in comments if marker(c)[0]] + [since])
+            replies = [c for c in comments if not marker(c)[0] and parse_time(c["createdAt"]) > hand_back]
+            if replies:
+                who = (replies[-1].get("author") or {}).get("login", "someone")
+                drift.append(f"- {role_of(item['status']['optionId'], lanes)}: {link} has a reply from {who} newer than the hand-back (answered, awaiting a move to ready-for-agent)")
+        if in_lane(item, "in-review", lanes) and content["__typename"] == "PullRequest":
+            changes = [r for r in content["reviews"]["nodes"]
+                       if r["state"] == "CHANGES_REQUESTED" and parse_time(r["submittedAt"]) and parse_time(r["submittedAt"]) > since]
+            if changes:
+                drift.append(f"- in-review: {link} has changes requested since it moved to review")
+            failed = []
+            for commit in content["commits"]["nodes"]:
+                rollup = commit["commit"].get("statusCheckRollup") or {}
+                for ctx in (rollup.get("contexts") or {}).get("nodes", []):
+                    state = ctx.get("conclusion") or ctx.get("state")
+                    when = parse_time(ctx.get("completedAt") or ctx.get("createdAt"))
+                    if state in FAILED_CHECKS and when and when > since:
+                        failed.append(ctx.get("name") or ctx.get("context"))
+            if failed:
+                drift.append(f"- in-review: {link} has failed checks since it moved to review: {', '.join(failed)}")
+        subs = (content.get("subIssues") or {}).get("nodes", [])
+        if content["__typename"] == "Issue" and subs and all(s["state"] == "CLOSED" for s in subs):
+            drift.append(f"- parent: {link} is open but every sub-issue is closed (close it if its goal is met)")
+    return drift
+
+
+def release_status(config: dict, items: list[dict], open_prs: dict, lanes: dict) -> dict | None:
+    release = config["release"]
+    if not release:
+        return None
+    repo = config["projects"][release["project"]]
+    open_pr = next((p for p in open_prs.get(repo, []) if p["headRefName"] == release["branch"]), None)
+    pattern = re.compile("^" + re.escape(release["title"]).replace(re.escape("{pr}"), r"(\d+)") + "$")
+    prs = {c["number"]: c for i in items if (c := i.get("content")) and c["__typename"] == "PullRequest"
+           and c["repository"]["nameWithOwner"] == repo}
+    finished = []
+    for item in items:
+        content = item.get("content") or {}
+        if content.get("__typename") != "Issue" or content["state"] != "OPEN":
+            continue
+        match = pattern.match(content["title"])
+        pr = prs.get(int(match[1])) if match else None
+        if pr and pr["state"] in ("MERGED", "CLOSED") and not in_lane(item, "ready-for-human", lanes):
+            finished.append({"issue": content["url"], "pr": pr["url"], "state": pr["state"]})
+    return {
+        "open": {"number": open_pr["number"], "url": open_pr["url"], "head_sha": open_pr["headRefOid"]} if open_pr else None,
+        "finished": finished,
+    }
+
+
+# ---------- worktrees ----------
+
+def git(*args: str, cwd: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+
+
+def list_worktrees(root: Path, config: dict) -> list[dict]:
+    worktrees_dir = (root / "worktrees").resolve()
+    found = []
+    for name, repo in config["projects"].items():
+        clone = root / "projects" / name
+        if not (clone / ".git").exists():
+            continue
+        listing = git("worktree", "list", "--porcelain", cwd=clone).stdout
+        for block in listing.strip().split("\n\n"):
+            fields = dict(line.split(" ", 1) for line in block.splitlines() if " " in line)
+            path = Path(fields.get("worktree", "")).resolve()
+            if worktrees_dir not in path.parents:
+                continue
+            branch = fields.get("branch", "").removeprefix("refs/heads/") or None
+            found.append({"project": name, "clone": clone, "repo": repo, "path": path, "branch": branch, "prs": []})
+    return found
+
+
+def clean_worktrees(root: Path, worktrees: list[dict], dry_run: bool, drift: list[str]) -> list[dict]:
+    removed = []
+    for wt in worktrees:
+        where = wt["path"].relative_to(root)
+        if not wt["branch"]:
+            drift.append(f"- worktree: {where} has a detached HEAD (no branch, no PR)")
+            continue
+        if not wt["prs"]:
+            drift.append(f"- worktree: {where} (branch {wt['branch']}) has no PR")
+            continue
+        if any(p["state"] == "OPEN" for p in wt["prs"]):
+            continue
+        pr = wt["prs"][0]
+        tip = git("rev-parse", f"refs/heads/{wt['branch']}", cwd=wt["clone"]).stdout.strip()
+        held = tip == pr["headRefOid"] or git("merge-base", "--is-ancestor", tip, pr["headRefOid"], cwd=wt["clone"]).returncode == 0
+        if not held:
+            drift.append(f"- worktree: {where} has commits its {pr['state'].lower()} PR {pr['url']} lacks (kept)")
+            continue
+        if dry_run:
+            removed.append({"path": str(where), "branch": wt["branch"], "pr": pr["url"], "dry_run": True})
+            continue
+        result = git("worktree", "remove", str(wt["path"]), cwd=wt["clone"])
+        if result.returncode != 0:
+            reason = (result.stderr.strip().splitlines() or ["git worktree remove failed"])[-1]
+            drift.append(f"- worktree: {where} not removed after {pr['url']} {pr['state'].lower()}: {reason}")
+            continue
+        git("branch", "-D", wt["branch"], cwd=wt["clone"])
+        parent = wt["path"].parent
+        while parent != (root / "worktrees").resolve() and parent.is_dir() and not any(parent.iterdir()):
+            parent.rmdir()
+            parent = parent.parent
+        removed.append({"path": str(where), "branch": wt["branch"], "pr": pr["url"]})
+    return removed
+
+
+# ---------- drift report ----------
+
+def write_drift(root: Path, lines: list[str], dry_run: bool) -> tuple[Path, bool]:
+    path = root / "scratchpad" / "board-drift.md"
+    body = "\n".join(lines) if lines else "Nothing to report: every card's lane matches its facts."
+    text = ("# Board drift\n\n"
+            "Cards and worktrees whose facts and lane disagree. The board-sweep reconcile script rewrites this file "
+            "when it changes; it moves nothing listed here.\n\n" + body + "\n")
+    changed = not path.exists() or path.read_text() != text
+    if changed and not dry_run:
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(text)
+    return path, changed
+
+
+# ---------- main ----------
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="One stateless reconcile pass over the workspace board.")
+    parser.add_argument("--in-flight", action="append", default=[], metavar="URL",
+                        help="issue or PR URL a running agent works on; repeat for each")
+    parser.add_argument("--dry-run", action="store_true", help="report what would change, change nothing")
+    parser.add_argument("--timeout", type=int, default=60, help="seconds per GitHub call (default 60)")
+    args = parser.parse_args()
+    if not shutil.which("gh"):
+        fail("gh not found. Install the GitHub CLI and run `gh auth login`.")
+
+    root = find_root()
+    config = load_config(root)
+    lanes = config["lanes"]
+    in_flight = set(args.in_flight)
+    now = datetime.now(timezone.utc)
+    try:
+        worktrees = list_worktrees(root, config)
+        state = read_github(config, worktrees, args.timeout)
+        items = state["items"]
+
+        additions = plan_additions(items, state["open_prs"], lanes)
+        moves = plan_terminal_moves(items, lanes)
+        if not args.dry_run:
+            add_items(config, additions, args.timeout)
+            set_lanes(config, moves, args.timeout)
+    except GitHubError as err:
+        fail(f"reconcile: {err}", 2)
+
+    drift: list[str] = []
+    eligible = eligible_items(items, lanes, state["viewer"], in_flight, drift)
+    outcomes, outcome_urls = pending_outcomes(items, lanes, in_flight)
+    drift += drift_for_items(items, lanes, in_flight, outcome_urls, now)
+    removed = clean_worktrees(root, worktrees, args.dry_run, drift)
+    drift_path, drift_changed = write_drift(root, drift, args.dry_run)
+
+    strip = lambda rows: [{k: v for k, v in r.items() if k not in ("item", "content_id", "option")} for r in rows]
+    print(json.dumps({
+        "dry_run": args.dry_run,
+        "viewer": state["viewer"],
+        "added": strip(additions),
+        "moved": strip(moves),
+        "eligible": strip(eligible),
+        "outcomes": strip(outcomes),
+        "release": release_status(config, items, state["open_prs"], lanes),
+        "worktrees_removed": removed,
+        "drift": {"file": str(drift_path), "changed": drift_changed, "lines": drift},
+        "warnings": state["warnings"],
+    }, indent=2))
+
+
+if __name__ == "__main__":
+    main()

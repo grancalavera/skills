@@ -24,4 +24,40 @@ rules:
     reason: >-
       Reading the user's chosen text file is the skill's purpose; the script
       only reads, never writes or sends data anywhere.
+  # The workspace and board-sweep scripts run git and gh through one helper
+  # each. AST4 flags any subprocess call whose arguments are not literal. The
+  # calls already pass an argument list with shell=False; every argument is
+  # a fixed subcommand, a value read from workspace.toml or GitHub, and the
+  # user-supplied remote and path follow `--`, so none can become an option.
+  - id: AST4
+    path: scripts/reconcile
+    message: "*subprocess.run(*"
+    reason: >-
+      git and gh run with an argument list and shell=False; arguments are
+      fixed subcommands plus values from workspace.toml and GitHub.
+  - id: AST4
+    path: scripts/sync
+    message: "*subprocess.run(*"
+    reason: >-
+      git runs with an argument list and shell=False; the remote and clone
+      path from workspace.toml follow `--`.
+  - id: AST4
+    path: scripts/add
+    message: "*subprocess.run(*"
+    reason: >-
+      git runs with an argument list and shell=False; the user's remote and
+      clone path follow `--`, so a value starting with `-` cannot act as an
+      option.
+  # board-sweep and workspace ship scripts that read workspace.toml, write
+  # the drift report or workspace.toml, and run git and gh. They declare no
+  # `allowed-tools` on purpose: each run goes through the user's own
+  # permission settings rather than a preapproval in the skill. Declaring
+  # one only to silence LP3 is what SkillSpector's remediation warns against.
+  - id: LP3
+    path: SKILL.md
+    message: "*no tool scope*"
+    reason: >-
+      Scripts that read and write workspace files and run git and gh are the
+      skill's purpose; the skill leaves approval to the user's permission
+      settings instead of preapproving tools.
 fingerprints: []

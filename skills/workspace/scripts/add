@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Add a project to the workspace.
+
+Checks that the remote has the default branch, appends [projects.<name>] to
+workspace.toml and clones the project into <root>/projects/<name>. The root is
+the nearest directory, from the current one upward, that holds workspace.toml.
+Leaves committing workspace.toml to the user.
+
+Usage: add [--branch <branch>] <remote> [name]
+"""
+
+import sys
+
+if sys.version_info < (3, 11):
+    sys.exit("Needs Python 3.11+ (tomllib). Pin one in the workspace, e.g. python = \"3.13\" under [tools] in mise.toml.")
+
+import json
+import re
+import subprocess
+import tomllib
+from pathlib import Path
+
+CONFIG = "workspace.toml"
+DEFAULT_BRANCH = "main"
+NAME = re.compile(r"^[A-Za-z0-9_-]+$")
+USAGE = "Usage: add [--branch <branch>] <remote> [name]"
+
+
+def find_root() -> Path:
+    for directory in [Path.cwd(), *Path.cwd().parents]:
+        if (directory / CONFIG).is_file():
+            return directory
+    sys.exit(f"No {CONFIG} found in {Path.cwd()} or any parent directory. Create one at the workspace root.")
+
+
+def git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], capture_output=True, text=True)
+
+
+def first_line(text: str) -> str:
+    lines = text.strip().splitlines()
+    return lines[0] if lines else "no output"
+
+
+def repo_name(remote: str) -> str:
+    """git@github.com:owner/repo.git, https://host/owner/repo -> repo"""
+    return re.split(r"[/:]", remote.rstrip("/"))[-1].removesuffix(".git")
+
+
+def parse_args(args: list[str]) -> tuple[str, str, str]:
+    branch = DEFAULT_BRANCH
+    if args[:1] == ["--branch"]:
+        if len(args) < 2:
+            sys.exit(USAGE)
+        branch, args = args[1], args[2:]
+    if not 1 <= len(args) <= 2:
+        sys.exit(USAGE)
+    remote = args[0]
+    return remote, args[1] if len(args) == 2 else repo_name(remote), branch
+
+
+def main() -> None:
+    remote, name, branch = parse_args(sys.argv[1:])
+    if not NAME.match(name):
+        sys.exit(f"'{name}' isn't a valid project name. Use letters, digits, '-' and '_'.")
+
+    root = find_root()
+    config = root / CONFIG
+    text = config.read_text()
+    try:
+        projects = tomllib.loads(text).get("projects", {})
+    except tomllib.TOMLDecodeError as err:
+        sys.exit(f"{CONFIG} is invalid: {err}")
+    if name in projects:
+        sys.exit(f"{name} is already in {CONFIG}.")
+    for other, entry in projects.items():
+        if isinstance(entry, dict) and entry.get("remote") == remote:
+            sys.exit(f"{remote} is already in {CONFIG} as {other}.")
+
+    path = root / "projects" / name
+    if path.exists():
+        sys.exit(f"{path.relative_to(root)} already exists. Move it aside and run again.")
+
+    print(f"Checking {remote} ...")
+    check = git("ls-remote", "--exit-code", "--heads", "--", remote, branch)
+    if check.returncode == 2:
+        sys.exit(f"{remote} has no {branch} branch.")
+    if check.returncode != 0:
+        sys.exit(f"Can't reach {remote}: {first_line(check.stderr)}")
+
+    entry = f"[projects.{name}]\nremote = {json.dumps(remote)}\n"
+    if branch != DEFAULT_BRANCH:
+        entry += f"branch = {json.dumps(branch)}\n"
+    head = text.rstrip("\n") + "\n\n" if text.strip() else ""
+    config.write_text(head + entry)
+    print(f"  ✓ {name}: added to {CONFIG}")
+
+    path.parent.mkdir(exist_ok=True)
+    clone = git("clone", "--branch", branch, "--", remote, str(path))
+    if clone.returncode != 0:
+        sys.exit(f"Clone failed: {first_line(clone.stderr)}\n"
+                 f"{name} stays in {CONFIG}. Fix the problem and run sync.")
+    print(f"  ✓ {name}: cloned into {path.relative_to(root)}")
+    print(f"\nCommit {CONFIG} if the workspace versions it.")
+
+
+if __name__ == "__main__":
+    main()
