@@ -76,7 +76,7 @@ Each agent report ends with one outcome (defined in [board.md](../workspace/boar
 | `answer <path>` | Nothing on the board. | Answer ready |
 | `failed <reason>` | Launch the same brief once more with the reason added. On a second failure, post a comment on the card that opens `> 🤖 Posted by an agent · ready-for-human` and says what failed and what the user must do, move the card to `ready-for-human`, and notify. | Needs your action |
 
-A report with two hand-back comments (a split question) names both; move both cards.
+A report may name two outcomes (a split question, or `review` plus `ready-for-human` for a PR into a non-default branch); apply both.
 
 ## Notify
 
