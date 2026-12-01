@@ -62,7 +62,7 @@ def load_projects(root: Path) -> dict[str, tuple[str, str]]:
 
 
 def clone(name: str, remote: str, branch: str, path: Path) -> None:
-    result = git("clone", "--branch", branch, remote, str(path))
+    result = git("clone", "--branch", branch, "--", remote, str(path))
     if result.returncode != 0:
         problem(name, f"clone failed: {last_line(result.stderr)}")
     else:

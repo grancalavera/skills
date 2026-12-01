@@ -1,6 +1,7 @@
 ---
 name: workspace
 description: Finds a workspace's root, projects, board and worktree names from its `workspace.toml`, and syncs or adds its projects. Use when the user says "sync the workspace" or "add a project", when you start work in a worktree, or when another skill needs a workspace fact.
+compatibility: Requires Python 3.11+ and Git.
 ---
 
 # Workspace

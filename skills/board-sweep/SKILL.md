@@ -1,6 +1,7 @@
 ---
 name: board-sweep
 description: One pass of the dispatcher's board sweep, which reconciles the board, applies agent outcomes, starts agents on `ready-for-agent` items and keeps the release issue current. The dispatcher runs it on a timer with `/loop 5m /board-sweep`.
+compatibility: Requires Python 3.11+, Git and the GitHub CLI (`gh`).
 ---
 
 # Board sweep

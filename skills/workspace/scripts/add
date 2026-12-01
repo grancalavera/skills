@@ -82,7 +82,7 @@ def main() -> None:
         sys.exit(f"{path.relative_to(root)} already exists. Move it aside and run again.")
 
     print(f"Checking {remote} ...")
-    check = git("ls-remote", "--exit-code", "--heads", remote, branch)
+    check = git("ls-remote", "--exit-code", "--heads", "--", remote, branch)
     if check.returncode == 2:
         sys.exit(f"{remote} has no {branch} branch.")
     if check.returncode != 0:
@@ -96,7 +96,7 @@ def main() -> None:
     print(f"  ✓ {name}: added to {CONFIG}")
 
     path.parent.mkdir(exist_ok=True)
-    clone = git("clone", "--branch", branch, remote, str(path))
+    clone = git("clone", "--branch", branch, "--", remote, str(path))
     if clone.returncode != 0:
         sys.exit(f"Clone failed: {first_line(clone.stderr)}\n"
                  f"{name} stays in {CONFIG}. Fix the problem and run sync.")
