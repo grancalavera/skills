@@ -1,31 +1,41 @@
 #!/bin/sh
-# Opens a new Ghostty window, or a split next to the focused terminal, and starts the dispatcher in it.
+# Opens a new Ghostty window, or a split next to the focused terminal, and starts
+# the workspace dispatcher in it, in the workspace root.
 # DISPATCHER_SESSION=1 marks the new session as the dispatcher; the skill checks it.
-# Usage: open-ghostty.sh [window|left|right|up|down|top|bottom] [directory]
-# Defaults: window, current directory. Needs Ghostty 1.3+ on macOS (AppleScript).
+# The session is named dispatcher-<workspace>, after the workspace root directory.
+# Usage: open-ghostty.sh [window|left|right|up|down|top|bottom] <workspace-root>
+# Needs Ghostty 1.3+ on macOS (AppleScript); a split also needs this shell to run inside Ghostty.
 set -eu
 
-case "${1:-window}" in
-  window|left|right|up|down) target="${1:-window}" ;;
-  top) target=up ;;
-  bottom) target=down ;;
-  *) echo "usage: $0 [window|left|right|up|down|top|bottom] [directory]" >&2; exit 2 ;;
+usage="usage: $0 [window|left|right|up|down|top|bottom] <workspace-root>"
+case "${1:-}" in
+  window|left|right|up|down) target="$1"; shift ;;
+  top) target=up; shift ;;
+  bottom) target=down; shift ;;
+  *) target=window ;;
 esac
-directory="$(cd "${2:-.}" && pwd)"
+[ $# -eq 1 ] || { echo "$usage" >&2; exit 2; }
+directory="$(cd "$1" && pwd)"
+name="dispatcher-$(basename "$directory")"
 
-if [ "${TERM_PROGRAM:-}" != "ghostty" ]; then
-  echo "not running inside Ghostty" >&2
+if ! open -Ra Ghostty 2>/dev/null; then
+  echo "Ghostty is not installed" >&2
+  exit 3
+fi
+if [ "$target" != window ] && [ "${TERM_PROGRAM:-}" != ghostty ]; then
+  echo "a split needs this session to run inside Ghostty; open a window instead" >&2
   exit 3
 fi
 
-osascript - "$target" "$directory" <<'APPLESCRIPT'
+osascript - "$target" "$directory" "$name" <<'APPLESCRIPT'
 on run argv
   set target to item 1 of argv
   set workDir to item 2 of argv
+  set sessionName to item 3 of argv
   tell application "Ghostty"
     set cfg to new surface configuration
     set initial working directory of cfg to workDir
-    set initial input of cfg to "DISPATCHER_SESSION=1 claude -n dispatcher 'be the dispatcher'" & linefeed
+    set initial input of cfg to "DISPATCHER_SESSION=1 claude -n " & sessionName & " 'be the dispatcher'" & linefeed
     if target is "window" then
       new window with configuration cfg
     else
