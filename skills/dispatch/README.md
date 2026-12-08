@@ -11,7 +11,5 @@ stateDiagram-v2
     Send --> Dispatched: send succeeds
     Send --> NotRunning: send fails or dispatcher missing
     Dispatched --> [*]: reply "Dispatched."
-    NotRunning --> StartDispatcher: "Start a dispatcher" (dispatcher skill)
-    StartDispatcher --> Send: dispatcher shows in ListAgents
-    StartDispatcher --> [*]: user launches it later
+    NotRunning --> [*]: reply with the launch command, user runs it and dispatches again
 ```

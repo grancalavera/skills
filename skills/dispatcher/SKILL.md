@@ -21,22 +21,18 @@ echo "${DISPATCHER_SESSION:-}"
 
 - **Prints `1`, and no parent session handed you your task**: this session is the dispatcher. Acknowledge in one line and follow [Loop](#loop). When `workspace.toml` has a `[board]`, run `/board-sweep` once now, which applies outcomes agents posted while no dispatcher ran, then start the timer: `/loop 5m /board-sweep` through the `loop` skill.
 - **Prints `1`, but you are a sub-agent** (a parent session handed you your task): you inherited the marker. Never run the loop; do your task.
-- **Prints anything else**: this session stays what it is, whatever the user said ("be the dispatcher" included). Start a dispatcher in a new session as below. If `dispatcher-<workspace>` already shows in ListAgents, reply "Dispatcher already running." instead.
+- **Prints anything else**: this session stays what it is, whatever the user said ("be the dispatcher" included). Follow [Start a dispatcher](#start-a-dispatcher).
 
 ### Start a dispatcher
 
-The dispatcher runs in its own terminal and always starts in the workspace root. Ask the user which launch they want (AskUserQuestion), and follow the answer:
+The dispatcher runs in its own terminal, which the user opens; this skill launches nothing. Check ListAgents for `dispatcher-<workspace>`:
 
-- **Open a new Ghostty window** (recommended), or **a Ghostty split** in a direction the user names (top = up, bottom = down): run the script beside this file. Done when it exits 0; reply "Dispatcher started." It needs Ghostty 1.3+ on macOS, and a split needs this session to run inside Ghostty; on any other exit, report the error and give the manual steps.
+- **Listed**: reply "Dispatcher already running."
+- **Not listed**: reply with the command below, filled in, and do nothing else. The user opens a new terminal at the workspace root and runs it:
 
   ```bash
-  scripts/open-ghostty.sh [window|left|right|up|down] <workspace-root>
+  cd <workspace-root> && DISPATCHER_SESSION=1 claude -n dispatcher-<workspace> 'be the dispatcher'
   ```
-
-- **I'll launch it myself**: give the user these steps and leave the launch to them:
-  1. Open a new terminal window.
-  2. `cd` to the workspace root.
-  3. Run `DISPATCHER_SESSION=1 claude -n dispatcher-<workspace> 'be the dispatcher'`.
 
 Senders use the `dispatch` skill.
 

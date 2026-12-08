@@ -13,13 +13,9 @@ stateDiagram-v2
     DoTask --> [*]
 
     CheckRunning --> AlreadyRunning: dispatcher-<workspace> in ListAgents
-    CheckRunning --> AskLaunch: not running
+    CheckRunning --> PrintCommand: not running
     AlreadyRunning --> [*]: "Dispatcher already running."
-    AskLaunch --> Ghostty: window or split
-    AskLaunch --> ManualSteps: user launches it
-    Ghostty --> [*]: script exits 0, "Dispatcher started."
-    Ghostty --> ManualSteps: script fails
-    ManualSteps --> [*]
+    PrintCommand --> [*]: reply with the launch command, user runs it
 
     state Router {
         [*] --> FirstSweep: board in workspace.toml
