@@ -1,6 +1,6 @@
 ---
 name: dispatcher
-description: Starts this workspace's dispatcher, a long-lived router session that hands each task to a background sub-agent and works the project board, so the sending session stays free. Use when the user says "be the dispatcher" or "start a dispatcher", or when the `dispatch` skill finds no dispatcher running.
+description: Starts this workspace's dispatcher, a long-lived router session that hands each task to a background sub-agent and works the project board, so the sending session stays free. Use when the user says "be the dispatcher" or "start a dispatcher", asks how to launch or run the dispatcher (on the host or in a Docker sandbox), or when the `dispatch` skill finds no dispatcher running.
 ---
 
 # Dispatcher
@@ -34,7 +34,7 @@ The dispatcher runs in its own terminal, which the user opens; this skill launch
   cd <workspace-root> && DISPATCHER_SESSION=1 claude -n dispatcher-<workspace> 'be the dispatcher'
   ```
 
-  To run the dispatcher in an existing Docker sandbox instead, re-attach to it by name: `sbx run --name <sandbox> -e DISPATCHER_SESSION=1 -- -n dispatcher-<workspace> 'be the dispatcher'`. Inside the sandbox, macOS notifications do not show and the host's `gh` login is absent.
+  To run the dispatcher in an existing Docker sandbox instead, the user re-attaches to it by name from a host terminal (`sbx` is not installed inside a sandbox; `sbx ls` lists the names): `sbx run --name <sandbox> -e DISPATCHER_SESSION=1 -- -n dispatcher-<workspace> 'be the dispatcher'`. Inside the sandbox, macOS notifications do not show and the host's `gh` login is absent.
 
 Senders use the `dispatch` skill.
 

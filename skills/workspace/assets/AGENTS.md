@@ -47,3 +47,11 @@ Say "dispatch <task>" in any session. Run `mise trust && mise install` once in t
 ```sh
 DISPATCHER_SESSION=1 claude -n dispatcher-{workspace} 'be the dispatcher'
 ```
+
+To run it in an existing Docker sandbox instead, run this on the host, not inside a sandbox (`<sandbox>` is the sandbox's name, from `sbx ls`):
+
+```sh
+sbx run --name <sandbox> -e DISPATCHER_SESSION=1 -- -n dispatcher-{workspace} 'be the dispatcher'
+```
+
+Inside the sandbox, macOS notifications do not show and the host's `gh` login is absent.
