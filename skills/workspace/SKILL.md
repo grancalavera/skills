@@ -1,12 +1,12 @@
 ---
 name: workspace
-description: Finds a workspace's root, projects, board and worktree names from its `workspace.toml`, and syncs or adds its projects. Use when the user says "sync the workspace" or "add a project", when you start work in a worktree, or when another skill needs a workspace fact.
-compatibility: Requires Python 3.11+ and Git.
+description: Sets up a workspace around an existing GitHub board, finds its root, projects, board and worktree names from its `workspace.toml`, and syncs or adds its projects. Use when the user says "set up a workspace", "sync the workspace" or "add a project", when you start work in a worktree, or when another skill needs a workspace fact.
+compatibility: Requires Python 3.11+ and Git; setup also needs the GitHub CLI (`gh`).
 ---
 
 # Workspace
 
-A **workspace** is a directory that holds several Git repositories (its **projects**) and, optionally, one GitHub project board that tracks their work. Its **root** is the nearest directory, walking up from the current one, that holds `workspace.toml`. That file holds every fact about the workspace; the skills hold the process. Its schema and two examples live in [workspace-toml.md](workspace-toml.md); the board's lane roles and who moves cards live in [board.md](board.md).
+A **workspace** is a directory that holds several Git repositories (its **projects**) and, optionally, one GitHub project board that tracks their work. Its **root** is the nearest directory, walking up from the current one, that holds `workspace.toml`. That file holds every fact about the workspace; the skills hold the process. Its schema, the board's requirements and a template live in [workspace-toml.md](workspace-toml.md); the board's lane roles and who moves cards live in [board.md](board.md).
 
 Layout under the root:
 
@@ -17,6 +17,16 @@ Layout under the root:
 ├── worktrees/<folder>/     one worktree per repo per piece of work (see Worktrees)
 └── scratchpad/             git-ignored scratch files and agent answers
 ```
+
+## Set up
+
+The board must already exist on GitHub, with a Status option named after each lane role ([workspace-toml.md](workspace-toml.md#building-the-board)). Setup never creates a board or changes its lanes. From the directory that becomes the root, run:
+
+```bash
+<this skill's dir>/scripts/init <owner> <number>
+```
+
+It checks that `gh` has the `project` scope and that the board has all eight lanes, then creates whatever is missing: `workspace.toml` with `[board]` and `[board.lanes]` filled in, `projects/`, `worktrees/`, `scratchpad/`, and `.gitignore` lines that ignore those three folders. When a lane is missing, it names it and stops without writing anything. Rerun it, with or without the arguments, to check an existing workspace: it reports any `[board]` value that differs from GitHub and leaves `workspace.toml` unchanged. Done when it exits 0; on exit 1, report each listed problem. Then add each repo with `scripts/add`.
 
 ## Sync and add projects
 

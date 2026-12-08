@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Set up a workspace in the current directory around an existing GitHub board.
+
+Checks that gh has the project scope and that the board's Status field has an
+option named after each of the eight lane roles, then creates what is missing:
+workspace.toml with [board] and [board.lanes] filled in, projects/, worktrees/,
+scratchpad/, and .gitignore lines that ignore those three folders. It never
+creates a board or changes its lanes; add projects afterwards with add.
+
+Safe to rerun. On an existing workspace.toml it checks [board] against GitHub
+and reports what differs without editing it; with no owner and number given it
+reads them from that file. Exits 1 when anything needs attention.
+
+Usage: init [<owner> <number>]
+"""
+
+import sys
+
+if sys.version_info < (3, 11):
+    sys.exit("Needs Python 3.11+ (tomllib). Pin one in the workspace, e.g. python = \"3.13\" under [tools] in mise.toml.")
+
+import json
+import shutil
+import subprocess
+import tomllib
+from pathlib import Path
+
+CONFIG = "workspace.toml"
+ROLES = ("needs-triage", "needs-info", "ready-for-agent", "ready-for-human",
+         "in-progress", "in-review", "done", "wontfix")
+FOLDERS = ("projects", "worktrees", "scratchpad")
+USAGE = "Usage: init [<owner> <number>]"
+TIMEOUT = 60
+
+problems: list[str] = []
+
+
+def gh(*args: str) -> str:
+    try:
+        result = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        sys.exit(f"gh {' '.join(args[:2])} timed out after {TIMEOUT} s.")
+    if result.returncode != 0:
+        sys.exit(f"gh {' '.join(args[:2])} failed: {result.stderr.strip() or 'no output'}")
+    return result.stdout
+
+
+def check_gh() -> None:
+    if not shutil.which("gh"):
+        sys.exit("The GitHub CLI (gh) is not installed.")
+    result = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True)
+    status = result.stdout + result.stderr
+    if result.returncode != 0:
+        sys.exit("gh is not logged in. Run: gh auth login")
+    scopes = next((line for line in status.splitlines() if "Token scopes" in line), None)
+    if scopes is not None and "'project'" not in scopes:
+        sys.exit("gh's token lacks the project scope. Run: gh auth refresh -s project")
+    print("  ✓ gh: logged in with the project scope")
+
+
+def read_board(owner: str, number: int) -> dict:
+    """Return the board's IDs and its lanes, keyed by role. Exits if a lane is missing."""
+    project_id = gh("project", "view", str(number), "--owner", owner, "--format", "json", "--jq", ".id").strip()
+    fields = json.loads(gh("project", "field-list", str(number), "--owner", owner, "--format", "json", "--limit", "100"))
+    status = next((f for f in fields.get("fields", []) if f.get("name") == "Status"), None)
+    if not status or "options" not in status:
+        sys.exit(f"Board {owner}/{number} has no single-select Status field.")
+    options = {o["name"]: o["id"] for o in status["options"]}
+    missing = [r for r in ROLES if r not in options]
+    if missing:
+        sys.exit(f"Board {owner}/{number} lacks Status options for: {', '.join(missing)}.\n"
+                 f"Rename or add them on GitHub so each role has an option named exactly after it, then run again.")
+    extra = [name for name in options if name not in ROLES]
+    if extra:
+        print(f"  ! board {owner}/{number}: options with no role, which the skills never use: {', '.join(extra)}")
+    print(f"  ✓ board {owner}/{number}: Status has all eight lanes")
+    return {"owner": owner, "number": number, "project-id": project_id,
+            "status-field-id": status["id"], "lanes": {r: options[r] for r in ROLES}}
+
+
+def board_toml(board: dict) -> str:
+    lanes = "".join(f"{role} = {json.dumps(board['lanes'][role])}\n" for role in ROLES)
+    return (f"[board]\nowner = {json.dumps(board['owner'])}\nnumber = {board['number']}\n"
+            f"project-id = {json.dumps(board['project-id'])}\n"
+            f"status-field-id = {json.dumps(board['status-field-id'])}\n\n[board.lanes]\n{lanes}")
+
+
+def check_board(existing: dict, board: dict) -> None:
+    for key in ("owner", "number", "project-id", "status-field-id"):
+        if existing.get(key) != board[key]:
+            problems.append(f"[board] {key} is {existing.get(key)!r}; GitHub says {board[key]!r}")
+    lanes = existing.get("lanes", {})
+    for role in ROLES:
+        if lanes.get(role) != board["lanes"][role]:
+            problems.append(f"[board.lanes] {role} is {lanes.get(role)!r}; GitHub says {board['lanes'][role]!r}")
+    for role in sorted(set(lanes) - set(ROLES)):
+        problems.append(f"[board.lanes] has unknown role {role}")
+
+
+def parse_args(args: list[str]) -> tuple[str, int] | None:
+    if not args:
+        return None
+    if len(args) != 2 or not args[1].isdigit():
+        sys.exit(USAGE)
+    return args[0], int(args[1])
+
+
+def main() -> None:
+    target = parse_args(sys.argv[1:])
+    root = Path.cwd()
+    config = root / CONFIG
+    outer = next((d for d in root.parents if (d / CONFIG).is_file()), None)
+    if outer and not config.is_file():
+        sys.exit(f"{root} is inside the workspace at {outer}. Run init there, or from a directory outside it.")
+
+    data: dict = {}
+    if config.is_file():
+        try:
+            data = tomllib.loads(config.read_text())
+        except tomllib.TOMLDecodeError as err:
+            sys.exit(f"{CONFIG} is invalid: {err}")
+    existing = data.get("board")
+    if target is None:
+        if not existing or "owner" not in existing or "number" not in existing:
+            sys.exit(f"{USAGE}\nGive the board's owner and number; {CONFIG} has none to read.")
+        target = existing["owner"], existing["number"]
+    elif existing and (existing.get("owner"), existing.get("number")) != target:
+        sys.exit(f"{CONFIG} already names board {existing.get('owner')}/{existing.get('number')}, "
+                 f"not {target[0]}/{target[1]}. Edit {CONFIG} by hand to switch boards.")
+
+    print(f"Setting up the workspace in {root} ...")
+    check_gh()
+    board = read_board(*target)
+
+    if not config.is_file():
+        config.write_text("# Add projects with the workspace skill's scripts/add <remote>.\n\n" + board_toml(board))
+        print(f"  ✓ {CONFIG}: created with [board] and [board.lanes]")
+    elif not existing:
+        text = config.read_text()
+        config.write_text(text.rstrip("\n") + "\n\n" + board_toml(board) if text.strip() else board_toml(board))
+        print(f"  ✓ {CONFIG}: added [board] and [board.lanes]")
+    else:
+        check_board(existing, board)
+        if not problems:
+            print(f"  ✓ {CONFIG}: [board] matches GitHub")
+
+    for folder in FOLDERS:
+        path = root / folder
+        if path.is_dir():
+            continue
+        if path.exists():
+            problems.append(f"{folder} exists but is not a directory")
+            continue
+        path.mkdir()
+        print(f"  ✓ {folder}/: created")
+
+    ignore = root / ".gitignore"
+    text = ignore.read_text() if ignore.is_file() else ""
+    present = {line.strip() for line in text.splitlines()}
+    wanted = [f"/{folder}/" for folder in FOLDERS]
+    missing = [line for line in wanted if line not in present and line.strip("/") not in present
+               and line.lstrip("/") not in present]
+    if missing:
+        head = text.rstrip("\n") + "\n" if text.strip() else ""
+        ignore.write_text(head + "".join(f"{line}\n" for line in missing))
+        print(f"  ✓ .gitignore: ignores {', '.join(missing)}")
+
+    if problems:
+        print(f"\nNeeds attention ({CONFIG} left unchanged):")
+        for problem in problems:
+            print(f"  - {problem}")
+        sys.exit(1)
+    if not data.get("projects"):
+        print("\nAdd projects with scripts/add <remote> [name].")
+
+
+if __name__ == "__main__":
+    main()

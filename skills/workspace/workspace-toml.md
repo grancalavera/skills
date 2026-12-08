@@ -24,7 +24,7 @@ The skills assume a board whose Status field has one option per lane role, named
 2. **Give its Status field the eight lanes**, in this order, named exactly: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `in-progress`, `in-review`, `done`, `wontfix`. Rename or add options in the board's settings, or with the GraphQL `updateProjectV2Field` mutation. Pass each existing option's `id` in that mutation: an option sent without its `id` is new, and every item in a dropped option loses its Status.
 3. **Keep one option per role.** No two roles share an option, and the board has no option without a role.
 4. **Point the board's built-in workflows at the role lanes.** "Item closed" and "Pull request merged" set `done`, or stay off: the reconcile script makes the terminal moves to `done` and `wontfix` itself, and moves a not-planned closure out of `done` on its next pass.
-5. **Copy the template below into `workspace.toml`** and fill in the IDs as its steps say.
+5. **Run the `workspace` skill's `scripts/init <owner> <number>`** from the workspace root. It checks the lanes and writes `[board]` with every ID. To write the file by hand instead, copy the template below and fill in the IDs as its steps say.
 
 ## Template
 
