@@ -6,7 +6,12 @@ workspace.toml and clones the project into <root>/projects/<name>. The root is
 the nearest directory, from the current one upward, that holds workspace.toml.
 Leaves committing workspace.toml to the user.
 
-Usage: add [--branch <branch>] <remote> [name]
+<remote> is either a GitHub shorthand (owner/repo) or a remote Git accepts, used
+as given. The script turns a shorthand into a github.com URL with the protocol
+from `gh config get git_protocol -h github.com`, so it matches the user's
+setting. A shorthand that names an existing path stays a local path.
+
+Usage: add [--branch <branch>] <owner/repo | remote> [name]
 """
 
 import sys
@@ -23,7 +28,13 @@ from pathlib import Path
 CONFIG = "workspace.toml"
 DEFAULT_BRANCH = "main"
 NAME = re.compile(r"^[A-Za-z0-9_-]+$")
-USAGE = "Usage: add [--branch <branch>] <remote> [name]"
+USAGE = "Usage: add [--branch <branch>] <owner/repo | remote> [name]"
+SHORTHAND = re.compile(r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
+GITHUB_URL = re.compile(
+    r"^(?:git@github\.com:|ssh://git@github\.com/|https://github\.com/)"
+    r"([A-Za-z0-9-]+)/([A-Za-z0-9._-]+?)(?:\.git)?/?$",
+    re.IGNORECASE,
+)
 
 
 def find_root() -> Path:
@@ -47,6 +58,42 @@ def repo_name(remote: str) -> str:
     return re.split(r"[/:]", remote.rstrip("/"))[-1].removesuffix(".git")
 
 
+def is_shorthand(remote: str) -> bool:
+    return bool(SHORTHAND.match(remote)) and not Path(remote).exists()
+
+
+def resolve_shorthand(shorthand: str) -> str:
+    """owner/repo -> a github.com URL in the protocol gh uses for github.com."""
+    owner, repo = shorthand.split("/")
+    repo = repo.removesuffix(".git")
+    try:
+        result = subprocess.run(["gh", "config", "get", "git_protocol", "-h", "github.com"],
+                                capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as err:
+        reason = "gh not found on the path" if isinstance(err, FileNotFoundError) else str(err)
+        sys.exit(f"Can't read gh's git_protocol for github.com: {reason}. Install gh or pass a full remote URL.")
+    if result.returncode != 0:
+        sys.exit(f"Can't read gh's git_protocol for github.com: {first_line(result.stderr)}. "
+                 "Install gh or pass a full remote URL.")
+    protocol = result.stdout.strip()
+    if protocol == "ssh":
+        url = f"git@github.com:{owner}/{repo}.git"
+    elif protocol in ("https", ""):
+        url = f"https://github.com/{owner}/{repo}.git"
+    else:
+        sys.exit(f"Unknown git_protocol '{protocol}' for github.com. Pass a full remote URL instead.")
+    print(f"Using {url} (gh git_protocol for github.com: {protocol or 'unset, https by default'})")
+    return url
+
+
+def same_project(a: str, b: str) -> bool:
+    """GitHub remotes match by owner and repo, ignoring protocol, case and .git; others by exact string."""
+    if a == b:
+        return True
+    ma, mb = GITHUB_URL.match(a), GITHUB_URL.match(b)
+    return bool(ma and mb) and (ma[1].lower(), ma[2].lower()) == (mb[1].lower(), mb[2].lower())
+
+
 def parse_args(args: list[str]) -> tuple[str, str, str]:
     branch = DEFAULT_BRANCH
     if args[:1] == ["--branch"]:
@@ -56,6 +103,8 @@ def parse_args(args: list[str]) -> tuple[str, str, str]:
     if not 1 <= len(args) <= 2:
         sys.exit(USAGE)
     remote = args[0]
+    if is_shorthand(remote):
+        remote = resolve_shorthand(remote)
     return remote, args[1] if len(args) == 2 else repo_name(remote), branch
 
 
@@ -74,7 +123,7 @@ def main() -> None:
     if name in projects:
         sys.exit(f"{name} is already in {CONFIG}.")
     for other, entry in projects.items():
-        if isinstance(entry, dict) and entry.get("remote") == remote:
+        if isinstance(entry, dict) and same_project(str(entry.get("remote", "")), remote):
             sys.exit(f"{remote} is already in {CONFIG} as {other}.")
 
     path = root / "projects" / name
