@@ -15,6 +15,7 @@ Layout under the root:
 ├── AGENTS.md              the workspace's conventions
 ├── CLAUDE.md -> AGENTS.md
 ├── workspace.toml
+├── mise.toml              tools the skills need
 ├── projects/<name>/        main clone of each project, kept clean on its default branch
 ├── worktrees/<folder>/     one worktree per repo per piece of work (see Worktrees)
 └── scratchpad/             git-ignored scratch files and agent answers
@@ -28,7 +29,7 @@ The board must already exist on GitHub, with a Status option named after each la
 <this skill's dir>/scripts/init <owner> <number>
 ```
 
-It checks that `gh` has the `project` scope and that the board has all eight lanes, then creates whatever is missing: `workspace.toml` with `[board]` and `[board.lanes]` filled in, `projects/`, `worktrees/`, `scratchpad/`, `.gitignore` lines that ignore those three folders, `AGENTS.md` from [assets/AGENTS.md](assets/AGENTS.md) (the workspace's conventions: layout, facts and process, adding and removing projects, the board, the dispatcher), and a `CLAUDE.md` symlink to it. When a lane is missing, it names it and stops without writing anything. Rerun it, with or without the arguments, to check an existing workspace: it reports any `[board]` value that differs from GitHub and leaves `workspace.toml` unchanged, never overwrites `AGENTS.md`, and reports a `CLAUDE.md` that is not a symlink to it. Done when it exits 0; on exit 1, report each listed problem. Then add each repo with `scripts/add`.
+It checks that `gh` has the `project` scope and that the board has all eight lanes, then creates whatever is missing: `workspace.toml` with `[board]` and `[board.lanes]` filled in, `projects/`, `worktrees/`, `scratchpad/`, `.gitignore` lines that ignore those three folders, `AGENTS.md` from [assets/AGENTS.md](assets/AGENTS.md) (the workspace's conventions: layout, facts and process, adding and removing projects, the board, the dispatcher), a `CLAUDE.md` symlink to it, and `mise.toml` with the tools the skills need (Python, `gh`, terminal-notifier). It needs Git and `gh` on the path already, and prints the steps it cannot do: `mise trust && mise install`, terminal-notifier's one-time macOS registration, and its notification settings. When a lane is missing, it names it and stops without writing anything. Rerun it, with or without the arguments, to check an existing workspace: it reports any `[board]` value that differs from GitHub and leaves `workspace.toml` unchanged, never overwrites `AGENTS.md` or `mise.toml`, reports tools `mise.toml` lacks, and reports a `CLAUDE.md` that is not a symlink to it. Done when it exits 0; on exit 1, report each listed problem. Then add each repo with `scripts/add`.
 
 ## Sync, add and remove projects
 

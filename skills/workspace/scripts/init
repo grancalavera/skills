@@ -5,12 +5,13 @@ Checks that gh has the project scope and that the board's Status field has an
 option named after each of the eight lane roles, then creates what is missing:
 workspace.toml with [board] and [board.lanes] filled in, projects/, worktrees/,
 scratchpad/, .gitignore lines that ignore those three folders, AGENTS.md from
-the skill's template, and a CLAUDE.md symlink to it. It never
+the skill's template, a CLAUDE.md symlink to it, and mise.toml with the tools
+the workspace's skills need. It never
 creates a board or changes its lanes; add projects afterwards with add.
 
 Safe to rerun. On an existing workspace.toml it checks [board] against GitHub
-and reports what differs without editing it; it never overwrites AGENTS.md or
-CLAUDE.md; with no owner and number given it
+and reports what differs without editing it; it never overwrites AGENTS.md,
+CLAUDE.md or mise.toml, and reports tools mise.toml lacks; with no owner and number given it
 reads them from that file. Exits 1 when anything needs attention.
 
 Usage: init [<owner> <number>]
@@ -33,6 +34,21 @@ ROLES = ("needs-triage", "needs-info", "ready-for-agent", "ready-for-human",
 FOLDERS = ("projects", "worktrees", "scratchpad")
 TEMPLATE = Path(__file__).resolve().parent.parent / "assets" / "AGENTS.md"
 USAGE = "Usage: init [<owner> <number>]"
+NOTIFIER = "github:julienXX/terminal-notifier"
+MISE = f"""# Python 3.11+ runs the workspace and board-sweep skills' scripts (tomllib).
+# gh: the workspace, board-sweep and dispatcher skills read and move board cards with it.
+[tools]
+python = "3.13"
+gh = "latest"
+
+# terminal-notifier sends the dispatcher's clickable notifications (macOS only).
+[tools."{NOTIFIER}"]
+version = "3.1.0"
+bin_path = "terminal-notifier.app/Contents/MacOS"
+"""
+# Each tool mise.toml should pin, with the names mise accepts for it.
+MISE_TOOLS = {"python": ("python",), "gh": ("gh", "aqua:cli/cli"), "terminal-notifier": (NOTIFIER,)}
+LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 TIMEOUT = 60
 
 problems: list[str] = []
@@ -49,8 +65,13 @@ def gh(*args: str) -> str:
 
 
 def check_gh() -> None:
+    if not shutil.which("git"):
+        sys.exit("Git is not installed.")
     if not shutil.which("gh"):
-        sys.exit("The GitHub CLI (gh) is not installed.")
+        sys.exit("The GitHub CLI (gh) is not installed. Install it (brew install gh) and run again; "
+                 "the mise.toml this script writes pins it for later.")
+    if not shutil.which("claude"):
+        print("  ! claude: not on PATH; the dispatcher needs Claude Code")
     result = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True)
     status = result.stdout + result.stderr
     if result.returncode != 0:
@@ -185,6 +206,24 @@ def main() -> None:
     else:
         claude.symlink_to("AGENTS.md")
         print("  ✓ CLAUDE.md: linked to AGENTS.md")
+
+    mise = root / "mise.toml"
+    if not mise.exists():
+        mise.write_text(MISE)
+        print("  ✓ mise.toml: created with python, gh and terminal-notifier")
+        print("\nSetup can't do these; run them once:")
+        print("  1. mise trust && mise install")
+        print(f"  2. {LSREGISTER} -f \"$(mise where {NOTIFIER})/terminal-notifier.app\"")
+        print("  3. Turn on terminal-notifier's notification options as the dispatcher skill's SKILL.md, section Notify, says.")
+    else:
+        try:
+            tools = tomllib.loads(mise.read_text()).get("tools", {})
+        except tomllib.TOMLDecodeError as err:
+            tools = {}
+            problems.append(f"mise.toml is invalid: {err}")
+        lacking = [tool for tool, names in MISE_TOOLS.items() if not any(n in tools for n in names)]
+        if lacking:
+            print(f"  ! mise.toml: lacks {', '.join(lacking)} (left unchanged; install them another way or add them)")
 
     if problems:
         print(f"\nNeeds attention (nothing listed here was changed):")
