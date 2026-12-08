@@ -11,5 +11,5 @@ stateDiagram-v2
     Send --> Dispatched: send succeeds
     Send --> NotRunning: send fails or dispatcher missing
     Dispatched --> [*]: reply "Dispatched."
-    NotRunning --> [*]: reply with the launch command, user runs it and dispatches again
+    NotRunning --> [*]: reply with the launch commands, user runs one and dispatches again
 ```
