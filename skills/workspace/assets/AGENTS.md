@@ -29,7 +29,7 @@ Read `workspace.toml` and the `workspace` skill's `board.md` before any work tie
 Run these from anywhere inside the workspace. `<skills>` is the directory that holds the `workspace` skill.
 
 - **Add a project**: `<skills>/workspace/scripts/add <remote> [name]`. It checks the remote has the default branch (`main`, or `--branch <name>`), appends `[projects.<name>]` to `workspace.toml` and clones it into `projects/<name>`. Add `board = false` to its entry by hand to keep its PRs off the board, and a `description` for anything special about it.
-- **Remove a project**: `<skills>/workspace/scripts/remove <name>`. It refuses while the clone has worktrees, uncommitted changes, stashes or unpushed commits, and lists them; finish or discard that work first. Then it deletes `[projects.<name>]` from `workspace.toml` and the clone. Cards and PRs on the board stay as they are.
+- **Remove a project**: `<skills>/workspace/scripts/remove <name>`. It refuses while the project has worktrees, or its clone has uncommitted changes, stashes, or a branch with no upstream or ahead of it, and lists them; finish or discard that work first. Then it deletes `[projects.<name>]` from `workspace.toml` and the clone. Cards and PRs on the board stay as they are.
 - **Sync**: `<skills>/workspace/scripts/sync` clones missing projects and fast-forwards each clone to its default branch.
 
 Commit `workspace.toml` after adding or removing a project, if this directory is a Git repo.

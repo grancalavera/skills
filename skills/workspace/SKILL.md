@@ -36,7 +36,7 @@ Run the scripts beside this file from anywhere inside the workspace. All need Py
 
 - `scripts/sync` clones each project in `workspace.toml` that `projects/` lacks and fast-forwards each clone to its default branch. It skips and lists any clone it cannot update safely (wrong branch, uncommitted changes, diverged), and any folder in `projects/` that `workspace.toml` lacks. Done when it exits 0; on exit 1, report each listed problem.
 - `scripts/add <remote> [name]` checks the remote has the default branch (`main`, or `--branch <name>`), appends `[projects.<name>]` to `workspace.toml` and clones it. The name defaults to the repository name. It leaves committing `workspace.toml` to the user.
-- `scripts/remove <name>` refuses, listing what it found, while the clone has worktrees, uncommitted changes, stashes or commits on no remote. Otherwise it deletes `[projects.<name>]` from `workspace.toml` and the clone. Never delete a clone by hand to get around a refusal; report the list.
+- `scripts/remove <name>` refuses, listing what it found, while the project has worktrees (registered, or folders under `worktrees/` tied to its clone), or its clone has uncommitted changes, stashes, or a local branch with no upstream or ahead of it. Otherwise it deletes `[projects.<name>]` from `workspace.toml` and the clone. Never delete a clone by hand to get around a refusal; report the list.
 
 ## Worktrees
 

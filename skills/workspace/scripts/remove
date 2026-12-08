@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Remove a project from the workspace.
 
-Refuses while the clone in <root>/projects/<name> has worktrees, uncommitted
-changes, stashes or commits on no remote, and lists them. Otherwise deletes
+Refuses while the project has worktrees (registered with git, or folders under
+<root>/worktrees/ that belong to its clone), or its clone in
+<root>/projects/<name> has uncommitted changes, stashes, a local branch with no
+upstream or ahead of it, or commits on no remote, and lists them. Otherwise deletes
 [projects.<name>] from workspace.toml and the clone. The root is the nearest
 directory, from the current one upward, that holds workspace.toml. Leaves
 committing workspace.toml to the user.
@@ -37,16 +39,37 @@ def git(*args: str, cwd: Path) -> subprocess.CompletedProcess:
     return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
 
 
-def unfinished_work(path: Path) -> list[str]:
-    """Everything in the clone that removing it would lose."""
+def worktree_folders(root: Path, path: Path) -> list[str]:
+    """Folders under <root>/worktrees/ whose .git file points into this clone."""
+    git_dir = (path / ".git").resolve()
+    found = []
+    for gitfile in sorted((root / "worktrees").glob("**/.git")):
+        if not gitfile.is_file():
+            continue
+        target = gitfile.read_text().strip().removeprefix("gitdir:").strip()
+        if Path(target).resolve().is_relative_to(git_dir):
+            found.append(str(gitfile.parent))
+    return found
+
+
+def unfinished_work(root: Path, path: Path) -> list[str]:
+    """Everything in the project that removing it would lose."""
     found = []
     listing = git("worktree", "list", "--porcelain", cwd=path)
     if listing.returncode != 0:
         return [f"git can't read {path}: {listing.stderr.strip() or 'no output'}"]
     worktrees = [line.removeprefix("worktree ") for line in listing.stdout.splitlines() if line.startswith("worktree ")]
-    found += [f"worktree {w}" for w in worktrees[1:]]
+    worktrees = set(worktrees[1:]) | set(worktree_folders(root, path))
+    found += [f"worktree {w}" for w in sorted(worktrees)]
     found += [f"uncommitted: {line}" for line in git("status", "--porcelain", cwd=path).stdout.splitlines()]
     found += [f"stash: {line}" for line in git("stash", "list", cwd=path).stdout.splitlines()]
+    refs = git("for-each-ref", "--format=%(refname:short)\t%(upstream:short)\t%(upstream:track)", "refs/heads", cwd=path)
+    for line in refs.stdout.splitlines():
+        branch, upstream, track = (line.split("\t") + ["", ""])[:3]
+        if not upstream:
+            found.append(f"branch {branch} has no upstream")
+        elif "ahead" in track or "gone" in track:
+            found.append(f"branch {branch} is {track.strip('[]')} {upstream}")
     unpushed = git("log", "--branches", "--not", "--remotes", "--format=%h %D %s", cwd=path)
     if unpushed.returncode != 0:
         found.append(f"git log failed: {unpushed.stderr.strip() or 'no output'}")
@@ -83,7 +106,7 @@ def main() -> None:
 
     path = root / "projects" / name
     if path.exists():
-        found = unfinished_work(path)
+        found = unfinished_work(root, path)
         if found:
             print(f"{name} has work that removing it would lose; nothing changed:", file=sys.stderr)
             for line in found:
