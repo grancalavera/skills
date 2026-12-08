@@ -28,27 +28,13 @@ echo "${DISPATCHER_SESSION:-}"
 The dispatcher runs in its own terminal, which the user opens; this skill launches nothing. Check ListAgents for `dispatcher-<workspace>`:
 
 - **Listed**: reply "Dispatcher already running."
-- **Not listed**: reply with the three launch commands below, filled in, and do nothing else. The user opens a new terminal at the workspace root and runs one.
-
-  On the host:
+- **Not listed**: reply with the command below, filled in, and do nothing else. The user opens a new terminal at the workspace root and runs it:
 
   ```bash
   cd <workspace-root> && DISPATCHER_SESSION=1 claude -n dispatcher-<workspace> 'be the dispatcher'
   ```
 
-  In a Docker sandbox (`sbx`), with the sandbox name `sbxenv.yaml` gives, or `claude-<directory>` by default. `sbx env run` has no flag for environment variables, so the workspace's `sbxenv.yaml` must set `DISPATCHER_SESSION=1` in its environment variables ([environment files](https://docs.docker.com/ai/sandboxes/configuration/environment-files/)):
-
-  ```bash
-  cd <workspace-root> && sbx env run -- -n dispatcher-<workspace> 'be the dispatcher'
-  ```
-
-  In a named Docker sandbox. `--name` re-attaches to an existing sandbox; to create a new one, add the agent: `sbx run claude --name <sandbox-name> ...`.
-
-  ```bash
-  cd <workspace-root> && sbx run --name <sandbox-name> -e DISPATCHER_SESSION=1 -- -n dispatcher-<workspace> 'be the dispatcher'
-  ```
-
-  Inside a sandbox, macOS notifications (terminal-notifier) do not show, the host's `gh` login is absent (the board sweep needs a token with the `project` scope, for example through `sbx secret`), and the workspace's mise Python may be missing.
+  To run the dispatcher in an existing Docker sandbox instead, re-attach to it by name: `sbx run --name <sandbox> -e DISPATCHER_SESSION=1 -- -n dispatcher-<workspace> 'be the dispatcher'`. Inside the sandbox, macOS notifications do not show and the host's `gh` login is absent.
 
 Senders use the `dispatch` skill.
 

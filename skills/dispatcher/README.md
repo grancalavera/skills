@@ -15,7 +15,7 @@ stateDiagram-v2
     CheckRunning --> AlreadyRunning: dispatcher-<workspace> in ListAgents
     CheckRunning --> PrintCommand: not running
     AlreadyRunning --> [*]: "Dispatcher already running."
-    PrintCommand --> [*]: reply with host and sbx launch commands, user runs one
+    PrintCommand --> [*]: reply with the launch command (host or sbx sandbox), user runs it
 
     state Router {
         [*] --> FirstSweep: board in workspace.toml
