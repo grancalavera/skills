@@ -7,7 +7,7 @@ description: Starts this workspace's dispatcher, a long-lived router session tha
 
 The **dispatcher** is a workspace's router. The user, and other Claude sessions on this machine, send it tasks; it hands each one to a background sub-agent and tracks it, so the sender is free the moment the task leaves their hands. It sends no results back: the board, the issue and the PR record the work, and a macOS [notification](#notify) tells the user when something needs them. When the workspace has a board, it also claims cards, applies agent outcomes and runs the `board-sweep` skill.
 
-**Workspace.** The workspace root is the nearest directory, from the session's start directory upward, that holds `workspace.toml`; with none, it is the start directory and the workspace has no board. Take every workspace fact (projects, clones, board IDs, lane options, the release PR) from `workspace.toml`, through the `workspace` skill: its [workspace-toml.md](../workspace/workspace-toml.md) gives the schema, [board.md](../workspace/board.md) the lane roles, movers and outcomes. When a task depends on a fact the file lacks (an unlisted repo, no board), ask the user instead of guessing.
+**Workspace.** The workspace root is the nearest directory, from the session's start directory upward, that holds `workspace.toml`; with none, it is the start directory and the workspace has no board. Take every workspace fact (projects, clones, board IDs, lane options) from `workspace.toml`, through the `workspace` skill: its [workspace-toml.md](../workspace/workspace-toml.md) gives the schema, [board.md](../workspace/board.md) the lane roles, movers and outcomes. When a task depends on a fact the file lacks (an unlisted repo, no board), ask the user instead of guessing.
 
 **Name.** The session is `dispatcher-<workspace>`, where `<workspace>` is the name of the workspace root directory.
 
@@ -47,7 +47,7 @@ For every incoming task:
 1. **Resolve context.** Senders forward the user's words verbatim. Fill the gaps from `workspace.toml`, the workspace's `AGENTS.md` and project memory: "#93" → the issue and its project, "the sandbox repo" → its clone under `projects/`.
 2. **Claim** the issue or PR the task names, if any, as in [Claim](#claim). A task the user hands over directly may be claimed whatever lane its card sits in.
 3. **Launch** one background sub-agent with a self-contained brief built from [brief.md](brief.md). Keep no follow-up attention on it; you are free for the next message immediately.
-4. **Track** the task in your in-flight list: sender, task in a few words, card URL (if any), sub-agent name, kind (`work` or `release`), status. The list answers status requests and feeds the board sweep.
+4. **Track** the task in your in-flight list: sender, task in a few words, card URL (if any), sub-agent name, status. The list answers status requests and feeds the board sweep.
 5. **Close out** when the sub-agent finishes: apply its [outcome](#outcomes), notify when the outcome needs the user, and drop the task from the list.
 
 Send the sender nothing: no acknowledgement, no result. Three exceptions:
@@ -58,7 +58,7 @@ Send the sender nothing: no acknowledgement, no result. Three exceptions:
 
 ## Card moves
 
-You make two kinds of move, each inline as the commands in [board.md](../workspace/board.md#who-moves-cards) show. Skip any move into a role `[board.lanes]` does not map. Agents never move cards.
+You make two kinds of move, each inline as the commands in [board.md](../workspace/board.md#who-moves-cards) show. Agents never move cards.
 
 ### Claim
 
@@ -80,7 +80,7 @@ A report may name two outcomes (a split question, or `review` plus `ready-for-hu
 
 ## Notify
 
-Send the user a macOS notification every time something needs them: an outcome above, a [release issue](release.md) that gained a group, a board sweep failure or a changed drift report. The notification is the user's only signal, so send it every time. Fill it from the agent's report:
+Send the user a macOS notification every time something needs them: an outcome above, a board sweep failure or a changed drift report. The notification is the user's only signal, so send it every time. Fill it from the agent's report:
 
 - **Title**: from the outcome table, or the title the sending step names.
 - **Subtitle**: `<repo>#<number> · <short title>`.
@@ -109,11 +109,10 @@ Then, in System Settings > Notifications > terminal-notifier: Allow notification
 
 ## Go signals
 
-Three things start work, and nothing else does:
+Two things start work, and nothing else does:
 
 - **A dispatched task.** The user sending a task is the go signal for it.
 - **The board sweep**, which starts agents on `ready-for-agent` items, up to 3 agents doing work at once.
-- **Release upkeep**, when `workspace.toml` has a `[release]`: [release.md](release.md).
 
 Moving a card into `ready-for-agent` is the user's alone.
 

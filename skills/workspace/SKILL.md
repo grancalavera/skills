@@ -30,7 +30,7 @@ Run the scripts beside this file from anywhere inside the workspace. Both need P
 All code changes happen in worktrees under `worktrees/`; the clones in `projects/` stay on their default branch and only serve as the source. One rule names every worktree:
 
 - **Branch**: `<issue-repo>-<number>-<slug>`, where `<issue-repo>` is the project holding the issue, `<number>` its issue number and `<slug>` 2–4 lowercase words. Work with no issue uses just `<slug>`.
-- **Folder**: `worktrees/<repo>-<branch>/` for the repo the worktree checks out, shortened to `worktrees/<branch>/` when that repo is the issue's repo. An issue in `ai-toolkit` that also touches `onboarding` gets `worktrees/ai-toolkit-149-capital-markets/` and `worktrees/onboarding-ai-toolkit-149-capital-markets/`, both on branch `ai-toolkit-149-capital-markets`.
+- **Folder**: `worktrees/<repo>-<branch>/` for the repo the worktree checks out, shortened to `worktrees/<branch>/` when that repo is the issue's repo. An issue in `api` that also touches `web` gets `worktrees/api-42-login-flow/` and `worktrees/web-api-42-login-flow/`, both on branch `api-42-login-flow`.
 
 Start work, from the root:
 

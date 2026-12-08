@@ -12,9 +12,7 @@ stateDiagram-v2
     Failed --> [*]: notify once, skip pickups
     Reconcile --> Outcomes: exit 0
     Outcomes: apply marker outcomes on unheld in-progress cards
-    Outcomes --> Release
-    Release: launch release agent on a new head SHA or finished release
-    Release --> PickUp
+    Outcomes --> PickUp
     PickUp: claim and launch eligible ready-for-agent items, up to 3 agents
     PickUp --> Report
     Report: notify on changed drift, log any change

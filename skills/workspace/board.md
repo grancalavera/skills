@@ -1,6 +1,6 @@
 # Board
 
-The board's Status field is the single source of truth for where an issue or PR stands. The skills name each lane by its **role**; `[board.lanes]` in `workspace.toml` maps each role to the board's own Status option ([workspace-toml.md](workspace-toml.md)). When a role has no mapping, skip every move into it.
+The board's Status field is the single source of truth for where an issue or PR stands. The skills name each lane by its **role**; `[board.lanes]` in `workspace.toml` maps each role to the board's Status option of the same name ([workspace-toml.md](workspace-toml.md)). Every role is required.
 
 ## Lane roles
 
@@ -11,7 +11,7 @@ The first five roles follow Matt Pocock's `triage` skill.
 | `needs-triage` | New and unevaluated. |
 | `needs-info` | Waiting on an answer or decision from the user. |
 | `ready-for-agent` | Fully specified. An agent may take it. |
-| `ready-for-human` | A person must act: judgment, access, a manual step, a release, or testing by hand. A merge-ready PR sits in `in-review`, not here. |
+| `ready-for-human` | A person must act: judgment, access, a manual step, or testing by hand. A merge-ready PR sits in `in-review`, not here. |
 | `in-progress` | Someone is working on it. |
 | `in-review` | A PR is ready for review. |
 | `done` | The PR merged, or the issue closed as completed. |
@@ -48,7 +48,7 @@ An agent ends its work with exactly one outcome, in its report and, when it post
 > 🤖 Posted by an agent · <outcome>
 ```
 
-Comments that carry no outcome (a release-issue banner, a progress note) use `> 🤖 Posted by an agent` alone.
+Comments that carry no outcome (a progress note) use `> 🤖 Posted by an agent` alone.
 
 | Outcome | Agent reports | Dispatcher moves |
 | ------- | ------------- | ---------------- |
@@ -73,14 +73,14 @@ The agent decides which card holds a question; that card moves. First match wins
 
 Actions for the user go where the user will act: a merge, a manual test, approving a bump → PR; access, secrets, steps outside GitHub → issue.
 
-Edge cases: a PR closing several issues → the PR for questions about the shared diff, else the issue concerned. An issue with several PRs → the issue, unless about one PR's code. A sub-issue → the sub-issue, never its parent. A reviewer's comment → reply in its thread; no card moves. After a merge → the issue, reopened if needed. A release PR with no issue → the release issue.
+Edge cases: a PR closing several issues → the PR for questions about the shared diff, else the issue concerned. An issue with several PRs → the issue, unless about one PR's code. A sub-issue → the sub-issue, never its parent. A reviewer's comment → reply in its thread; no card moves. After a merge → the issue, reopened if needed.
 
 **The comment.** Post all questions for one card as one comment, opening with the marker line. Number each question, list the options, and mark a recommended default. A `ready-for-human` comment says what the user must do and why an agent can't. Reuse the thread for later questions on the same work.
 
 ## Issues and PRs
 
 - **New issues.** The issue that tracks a task the user dispatched skips triage: it goes on the board in `in-progress`, assigned to the user. Every other issue an agent opens (findings, follow-ups) goes on the board in `needs-triage`.
-- **Draft first.** Agents open every PR as a draft, tick the boxes their work proves, then mark it ready and report `review`. A PR opened ready (Renovate, a release action, most human PRs) goes straight to `in-review`.
+- **Draft first.** Agents open every PR as a draft, tick the boxes their work proves, then mark it ready and report `review`. A PR opened ready (Renovate, most human PRs) goes straight to `in-review`.
 - **Closes line.** Each PR body includes `Closes <owner>/<repo>#<number>`, so GitHub links the PR and closes the issue on merge. GitHub honours it only for a PR into the repo's default branch. For a PR into any other branch, keep the line and, when you report `review`, also post a `ready-for-human` comment on the issue asking the user to link the PR under **Development** in the issue sidebar and to close the issue after the merge; report both outcomes.
 - **Tick boxes before review.** Tick every checkbox the work satisfies, in the issue body and the PR body, only when the diff, tests or checks show it holds; change nothing else in either body. List each unmet box, with what is missing, in the PR body. Never untick a box someone else ticked.
 - **Parent issues.** A parent holds its goal and its sub-issues. Questions, answers and decisions live on the issue they concern. A decision that affects several sub-issues goes into the repo where it takes effect (a code comment, README or ADR). A sub-issue of an integration parent targets the parent's integration branch. When every sub-issue closes, the drift report lists the parent; the user closes it.

@@ -9,12 +9,12 @@ current one upward, that holds it) and, under the user's gh login:
    (-> needs-triage).
 2. Makes terminal moves: PR merged or issue closed as completed -> done;
    PR closed unmerged or issue closed as not planned -> wontfix.
-   A role the board does not map is skipped. No other card moves.
+   No other card moves.
 3. Removes worktrees under worktrees/ whose PR merged or closed, and deletes
    their branch once the PR holds the branch tip (squash-merge safe).
 4. Rewrites <root>/scratchpad/board-drift.md when the drift report changes.
 5. Prints one JSON object on stdout: eligible ready-for-agent items, pending
-   agent outcomes, the release PR, and what it changed.
+   agent outcomes, and what it changed.
 
 Exit 0 on success, 1 on bad usage or config, 2 when GitHub fails or times out.
 
@@ -78,6 +78,11 @@ def load_config(root: Path) -> dict:
     unknown = set(lanes) - set(ROLES)
     if unknown:
         fail(f"{CONFIG} [board.lanes] has unknown roles: {', '.join(sorted(unknown))}. Roles: {', '.join(ROLES)}.")
+    missing = [r for r in ROLES if not lanes.get(r)]
+    if missing:
+        fail(f"{CONFIG} [board.lanes] lacks required roles: {', '.join(missing)}. Every role needs its own Status option.")
+    if len(set(lanes.values())) != len(ROLES):
+        fail(f"{CONFIG} [board.lanes] maps two roles to one option. Every role needs its own Status option.")
     projects, on_board = {}, set()
     for name, entry in data.get("projects", {}).items():
         entry = entry if isinstance(entry, dict) else {}
@@ -85,13 +90,7 @@ def load_config(root: Path) -> dict:
         projects[name] = f"{match[1]}/{match[2]}" if match else None
         if match and entry.get("board", True):
             on_board.add(projects[name])
-    release = data.get("release")
-    if release and not {"project", "branch", "title"} <= set(release):
-        fail(f"{CONFIG} [release] needs project, branch and title.")
-    if release and not projects.get(release["project"]):
-        fail(f"{CONFIG} [release] project {release['project']} is not a GitHub project in [projects].")
-    return {"board": board, "lanes": lanes, "projects": projects, "board_repos": on_board, "release": release}
-
+    return {"board": board, "lanes": lanes, "projects": projects, "board_repos": on_board}
 
 # ---------- GitHub ----------
 
@@ -398,30 +397,6 @@ def drift_for_items(items: list[dict], lanes: dict, in_flight: set[str], outcome
     return drift
 
 
-def release_status(config: dict, items: list[dict], open_prs: dict, lanes: dict) -> dict | None:
-    release = config["release"]
-    if not release:
-        return None
-    repo = config["projects"][release["project"]]
-    open_pr = next((p for p in open_prs.get(repo, []) if p["headRefName"] == release["branch"]), None)
-    pattern = re.compile("^" + re.escape(release["title"]).replace(re.escape("{pr}"), r"(\d+)") + "$")
-    prs = {c["number"]: c for i in items if (c := i.get("content")) and c["__typename"] == "PullRequest"
-           and c["repository"]["nameWithOwner"] == repo}
-    finished = []
-    for item in items:
-        content = item.get("content") or {}
-        if content.get("__typename") != "Issue" or content["state"] != "OPEN":
-            continue
-        match = pattern.match(content["title"])
-        pr = prs.get(int(match[1])) if match else None
-        if pr and pr["state"] in ("MERGED", "CLOSED") and not in_lane(item, "ready-for-human", lanes):
-            finished.append({"issue": content["url"], "pr": pr["url"], "state": pr["state"]})
-    return {
-        "open": {"number": open_pr["number"], "url": open_pr["url"], "head_sha": open_pr["headRefOid"]} if open_pr else None,
-        "finished": finished,
-    }
-
-
 # ---------- worktrees ----------
 
 def git(*args: str, cwd: Path) -> subprocess.CompletedProcess:
@@ -541,7 +516,6 @@ def main() -> None:
         "moved": strip(moves),
         "eligible": strip(eligible),
         "outcomes": strip(outcomes),
-        "release": release_status(config, items, state["open_prs"], lanes),
         "worktrees_removed": removed,
         "drift": {"file": str(drift_path), "changed": drift_changed, "lines": drift},
         "warnings": state["warnings"],

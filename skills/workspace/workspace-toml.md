@@ -1,6 +1,6 @@
 # workspace.toml
 
-One file at the workspace root holds every fact the `workspace`, `dispatch`, `dispatcher` and `board-sweep` skills need. Keys use kebab-case. Only `[projects.*]` is required; a workspace with no board omits `[board]`, and one with no release PR omits `[release]`.
+One file at the workspace root holds every fact the `workspace`, `dispatch`, `dispatcher` and `board-sweep` skills need. Keys use kebab-case. Only `[projects.*]` is required; a workspace with no board omits `[board]`.
 
 | Key | Required | Meaning |
 | --- | -------- | ------- |
@@ -14,72 +14,46 @@ One file at the workspace root holds every fact the `workspace`, `dispatch`, `di
 | `board.number` | with `[board]` | Project number, as in its URL. |
 | `board.project-id` | with `[board]` | Project node ID (`PVT_…`): `gh project view <number> --owner <owner> --format json --jq .id`. |
 | `board.status-field-id` | with `[board]` | Status field ID (`PVTSSF_…`): `gh project field-list <number> --owner <owner> --format json`. |
-| `[board.lanes]` | with `[board]` | Maps each lane role in [board.md](board.md) to a Status option ID, from the same `field-list` output. Two roles may share one option. A role left out means every move into it is skipped. |
-| `[release]` | no | A long-lived release PR (Changesets, release-please) whose post-release checks the dispatcher tracks in one issue. |
-| `release.project` | with `[release]` | Project that holds the release PR. |
-| `release.branch` | with `[release]` | Head branch of the release PR, for example `changeset-release/main`. |
-| `release.title` | with `[release]` | Title of the post-release checks issue; `{pr}` stands for the release PR number. |
-| `release.checks` | with `[release]` | Checks every release needs, one string each; they open the issue as checkboxes. |
+| `[board.lanes]` | with `[board]` | Maps every lane role in [board.md](board.md) to its own Status option ID. All eight roles are required, each with a distinct option; the reconcile script refuses a file that lacks one. |
 
-## Example: team board with every lane
+## Building the board
 
-```toml
-[projects.ai-toolkit]
-remote = "git@github.com:weareadaptive/ai-toolkit.git"
-description = "Claude plugins, skills, and the SBX sandbox kits"
+The skills assume a board whose Status field has one option per lane role, named exactly after the role. To set one up:
 
-[projects.onboarding]
-remote = "git@github.com:weareadaptive/onboarding.git"
+1. **Create or pick a GitHub Projects (v2) board** owned by the user or organization that owns the repos: `gh project create --owner <owner> --title "<title>"`. The `gh` token needs the `project` scope (`gh auth refresh -s project`).
+2. **Give its Status field the eight lanes**, in this order, named exactly: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `in-progress`, `in-review`, `done`, `wontfix`. Rename or add options in the board's settings, or with the GraphQL `updateProjectV2Field` mutation. Pass each existing option's `id` in that mutation: an option sent without its `id` is new, and every item in a dropped option loses its Status.
+3. **Keep one option per role.** No two roles share an option, and the board has no option without a role.
+4. **Point the board's built-in workflows at the role lanes.** "Item closed" and "Pull request merged" set `done`, or stay off: the reconcile script makes the terminal moves to `done` and `wontfix` itself, and moves a not-planned closure out of `done` on its next pass.
+5. **Copy the template below into `workspace.toml`** and fill in the IDs as its steps say.
 
-[board]
-owner = "weareadaptive"
-number = 16
-project-id = "PVT_kwDOBWwM5M4BsCDo"
-status-field-id = "PVTSSF_lADOBWwM5M4BsCDozhqSAbM"
+## Template
 
-[board.lanes]
-needs-triage = "f75ad846"
-needs-info = "44db3c2e"
-ready-for-agent = "61e4505c"
-ready-for-human = "f7f29e70"
-in-progress = "47fc9ee4"
-in-review = "df73e18b"
-done = "98236657"
-wontfix = "269cbf7e"
-
-[release]
-project = "ai-toolkit"
-branch = "changeset-release/main"
-title = "Marketplace release (#{pr}): post-release checks"
-checks = [
-  "marketplace.json `source.path` and `ref` are correct in the Renovate bump PR",
-  "Plugin install works for every plugin",
-]
-```
-
-## Example: personal board with shared lanes and no wontfix
-
-The board's own lanes are Triage, Blocked on me, Ready, In progress, In review and Done. `needs-info` and `ready-for-human` share "Blocked on me". With no `wontfix`, an issue closed as not planned or a PR closed unmerged keeps whatever lane it sits in (the board's "Item closed" workflow moves it to Done).
+Replace every `<…>` placeholder. Add one `[projects.<name>]` per repo.
 
 ```toml
-[projects.skills]
-remote = "git@github.com:grancalavera/skills.git"
-
-[projects.tts-poc]
-remote = "git@github.com:grancalavera/tts-poc.git"
+[projects.<name>]
+remote = "git@github.com:<owner>/<repo>.git"
 
 [board]
-owner = "grancalavera"
-number = 3
-project-id = "PVT_kwHOAASX5s4Brn0Z"
-status-field-id = "PVTSSF_lAHOAASX5s4Brn0Zzhp5rtM"
+owner = "<owner>"
+number = <number>
+project-id = "<PVT_…>"
+status-field-id = "<PVTSSF_…>"
 
 [board.lanes]
-needs-triage = "36f54aef"     # Triage
-needs-info = "f7947263"       # Blocked on me
-ready-for-human = "f7947263"  # Blocked on me
-ready-for-agent = "a69e1ae2"  # Ready
-in-progress = "a76715ae"      # In progress
-in-review = "a5c2d9e5"        # In review
-done = "98236657"             # Done
+needs-triage = "<option id>"
+needs-info = "<option id>"
+ready-for-agent = "<option id>"
+ready-for-human = "<option id>"
+in-progress = "<option id>"
+in-review = "<option id>"
+done = "<option id>"
+wontfix = "<option id>"
 ```
+
+Fill in the IDs:
+
+1. `owner` and `number` come from the board's URL: `github.com/orgs/<owner>/projects/<number>` or `github.com/users/<owner>/projects/<number>`.
+2. `project-id`: `gh project view <number> --owner <owner> --format json --jq .id`.
+3. `status-field-id` and every lane's option ID: `gh project field-list <number> --owner <owner> --format json --jq '.fields[] | select(.name == "Status") | {id, options}'`. The `id` is `status-field-id`; each option's `name` is a role, and its `id` goes on that role's line.
+4. Check the result: run the `board-sweep` skill's `scripts/reconcile --dry-run` from the workspace root. It exits 1 and names the problem when a role is missing or two roles share an option.
