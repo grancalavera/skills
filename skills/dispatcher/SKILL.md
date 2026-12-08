@@ -34,7 +34,7 @@ The dispatcher runs in its own terminal, which the user opens; this skill launch
   cd <workspace-root> && DISPATCHER_SESSION=1 claude -n dispatcher-<workspace> 'be the dispatcher'
   ```
 
-  To run the dispatcher in an existing Docker sandbox instead, the user re-attaches to it by name from a host terminal (`sbx` is not installed inside a sandbox; `sbx ls` lists the names): `sbx run --name <sandbox> -e DISPATCHER_SESSION=1 -- -n dispatcher-<workspace> 'be the dispatcher'`. Inside the sandbox, macOS notifications do not show and the host's `gh` login is absent.
+  To run the dispatcher in an existing Docker sandbox instead, the user re-attaches to it by name from a host terminal (`sbx` is not installed inside a sandbox; `sbx ls` lists the names): `sbx run --name <sandbox> -e DISPATCHER_SESSION=1 -- -n dispatcher-<workspace> 'be the dispatcher'`. Inside the sandbox, the host's `gh` login is absent.
 
 Senders use the `dispatch` skill.
 
@@ -78,34 +78,15 @@ A report may name two outcomes (a split question, or `review` plus `ready-for-hu
 
 ## Notify
 
-Send the user a macOS notification every time something needs them: an outcome above, a board sweep failure or a changed drift report. The notification is the user's only signal, so send it every time. Fill it from the agent's report:
+Notify the user every time something needs them: an outcome above, a board sweep failure or a changed drift report. Call the `PushNotification` tool with one line under 200 characters, leading with what the user must do:
 
-- **Title**: from the outcome table, or the title the sending step names.
-- **Subtitle**: `<repo>#<number> · <short title>`.
-- **Message**: one or two sentences that summarise the result and say what the user must do, for example "Answer 6 questions: schedule, automerge scope, branches, Playwright pins, reviewers, fixtures."
-- **Link**: the PR or issue URL the outcome names.
-
-```bash
-terminal-notifier -title "<title>" -subtitle "<repo>#<number> · <short title>" -message "<message>" -open "<URL>" -group "<repo>-<number>"
+```
+<title>: <what to do> <repo>#<number>
 ```
 
-When `command -v terminal-notifier` finds nothing, or the command exits non-zero, send the same notification with osascript, which shows the URL as text but cannot open it on click:
+For example `Needs info: answer 6 questions on the Renovate setup weareadaptive/ai-toolkit#149`. Take the title from the outcome table, or the title the sending step names. For an `answer` outcome, give the answer's first sentence and the file's path instead of an issue number.
 
-```bash
-osascript -e 'display notification "<message> <URL>" with title "<title>" subtitle "<repo>#<number> · <short title>"'
-```
-
-When osascript fails too (in a Docker sandbox, or anywhere without macOS), call the `PushNotification` tool with one line under 200 characters: `<title>: <message> <repo>#<number>`. Claude Code shows it in the host terminal, and on the phone when Remote Control is connected. It skips the notification while the user is active in this session; they see your log line there instead.
-
-For an `answer` outcome, use subtitle `<short title>`, the answer's first sentence plus the file's absolute path as the message, and no `-open`. Escape every double quote in the substituted text (`\"`) before you put it into either command.
-
-Never install terminal-notifier yourself. The `workspace` skill's setup (`scripts/init`) writes its `mise.toml` entry; the user runs `mise trust && mise install` once (or uses `brew install terminal-notifier`), then, for a mise install, registers it with macOS, or its permission request fails with "Notifications are not allowed for this application" (exit code 3):
-
-```bash
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$(mise where github:julienXX/terminal-notifier)/terminal-notifier.app"
-```
-
-Then, in System Settings > Notifications > terminal-notifier: Allow notifications on, Show previews Always, Alert Style Persistent, Summarise notifications off. Without Show previews, notifications appear blank.
+Claude Code shows the notification through the terminal this session runs in, on the host as in a Docker sandbox, and on the user's phone when Remote Control is connected. It skips the notification while the user is active in this session; they see your log line here instead. Needs no setup.
 
 ## Go signals
 

@@ -17,7 +17,7 @@ Read `workspace.toml` and the `workspace` skill's `board.md` before any work tie
 ├── AGENTS.md            conventions (this file)
 ├── CLAUDE.md -> AGENTS.md
 ├── workspace.toml       projects and board facts
-├── mise.toml            tools the skills need: Python, terminal-notifier (gh installed separately)
+├── mise.toml            tools the skills need: Python (gh installed separately)
 ├── scratchpad/          git-ignored; scratch files, agent answers, board-drift.md
 ├── projects/<name>/     main clone of each project, kept on its default branch
 └── worktrees/<folder>/  one worktree per repo per issue, named by the workspace skill
@@ -42,7 +42,7 @@ Commit `workspace.toml` after adding or removing a project, if this directory is
 
 ## Dispatcher
 
-Say "dispatch <task>" in any session. Run `mise trust && mise install` once in the workspace root; the dispatcher skill's **Notify** section gives the one-time macOS setup for terminal-notifier. To launch the dispatcher by hand, open a new terminal at the workspace root and run:
+Say "dispatch <task>" in any session. Run `mise trust && mise install` once in the workspace root. To launch the dispatcher by hand, open a new terminal at the workspace root and run:
 
 ```sh
 DISPATCHER_SESSION=1 claude -n dispatcher-{workspace} 'be the dispatcher'
@@ -54,4 +54,4 @@ To run it in an existing Docker sandbox instead, run this on the host, not insid
 sbx run --name <sandbox> -e DISPATCHER_SESSION=1 -- -n dispatcher-{workspace} 'be the dispatcher'
 ```
 
-Inside the sandbox, macOS notifications do not show and the host's `gh` login is absent.
+Inside the sandbox, the host's `gh` login is absent.
