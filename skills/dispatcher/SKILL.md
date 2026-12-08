@@ -95,6 +95,8 @@ When `command -v terminal-notifier` finds nothing, or the command exits non-zero
 osascript -e 'display notification "<message> <URL>" with title "<title>" subtitle "<repo>#<number> · <short title>"'
 ```
 
+When osascript fails too (in a Docker sandbox, or anywhere without macOS), call the `PushNotification` tool with one line under 200 characters: `<title>: <message> <repo>#<number>`. Claude Code shows it in the host terminal, and on the phone when Remote Control is connected. It skips the notification while the user is active in this session; they see your log line there instead.
+
 For an `answer` outcome, use subtitle `<short title>`, the answer's first sentence plus the file's absolute path as the message, and no `-open`. Escape every double quote in the substituted text (`\"`) before you put it into either command.
 
 Never install terminal-notifier yourself. The `workspace` skill's setup (`scripts/init`) writes its `mise.toml` entry; the user runs `mise trust && mise install` once (or uses `brew install terminal-notifier`), then, for a mise install, registers it with macOS, or its permission request fails with "Notifications are not allowed for this application" (exit code 3):

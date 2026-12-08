@@ -131,6 +131,7 @@ ITEM_FIELDS = f"""
     ... on PullRequest {{
       id url number title state merged isDraft headRefName updatedAt
       repository {{ nameWithOwner }}
+      author {{ login }}
       assignees(first: 10) {{ nodes {{ login }} }}
       reviews(last: 20) {{ nodes {{ state submittedAt }} }}
       commits(last: 1) {{ nodes {{ commit {{ statusCheckRollup {{ contexts(first: 50) {{ nodes {{
@@ -255,6 +256,14 @@ def marker(comment: dict) -> tuple[bool, str | None]:
     return (bool(match), match[1] if match else None)
 
 
+def owners(content: dict) -> list[str]:
+    """Who owns a card: its assignees, or for a PR with none, its author."""
+    logins = [a["login"] for a in (content.get("assignees") or {}).get("nodes", [])]
+    if not logins and content.get("__typename") == "PullRequest" and content.get("author"):
+        logins = [content["author"]["login"]]
+    return logins
+
+
 def label(content: dict) -> str:
     return f"{content['repository']['nameWithOwner']}#{content['number']}"
 
@@ -337,12 +346,14 @@ def eligible_items(items: list[dict], lanes: dict, viewer: str, in_flight: set[s
     return eligible
 
 
-def pending_outcomes(items: list[dict], lanes: dict, in_flight: set[str]) -> tuple[list[dict], set[str]]:
-    """Agent outcomes in marker lines newer than the card's last move, on in-progress cards with no running agent."""
+def pending_outcomes(items: list[dict], lanes: dict, in_flight: set[str], viewer: str) -> tuple[list[dict], set[str]]:
+    """Agent outcomes in marker lines newer than the card's last move, on the viewer's in-progress cards with no running agent."""
     found, urls = [], set()
     for item in items:
         content = item.get("content") or {}
         if not in_lane(item, "in-progress", lanes) or content.get("url") in in_flight or content.get("state") != "OPEN":
+            continue
+        if viewer not in owners(content):
             continue
         since = cut_off(item)
         for comment in reversed(content.get("comments", {}).get("nodes", [])):
@@ -357,7 +368,11 @@ def pending_outcomes(items: list[dict], lanes: dict, in_flight: set[str]) -> tup
     return found, urls
 
 
-def drift_for_items(items: list[dict], lanes: dict, in_flight: set[str], outcome_urls: set[str], now: datetime) -> list[str]:
+OWNED_LANES = ("ready-for-human", "in-progress", "in-review")
+
+
+def drift_for_items(items: list[dict], lanes: dict, in_flight: set[str], outcome_urls: set[str], now: datetime,
+                    viewer: str) -> list[str]:
     drift = []
     for item in items:
         content = item.get("content")
@@ -365,7 +380,14 @@ def drift_for_items(items: list[dict], lanes: dict, in_flight: set[str], outcome
             continue
         since = cut_off(item)
         link = f"[{label(content)}]({content['url']})"
-        if in_lane(item, "in-progress", lanes) and content["url"] not in in_flight and content["url"] not in outcome_urls:
+        who = owners(content)
+        role = role_of((item.get("status") or {}).get("optionId"), lanes)
+        if role in OWNED_LANES and not who:
+            drift.append(f"- {role}: {link} has no assignee (expected exactly one owner)")
+        elif role in OWNED_LANES and len(who) > 1:
+            drift.append(f"- {role}: {link} is assigned to {', '.join(who)} (expected exactly one owner)")
+        if (in_lane(item, "in-progress", lanes) and viewer in who
+                and content["url"] not in in_flight and content["url"] not in outcome_urls):
             last = max(since, parse_time(content["updatedAt"]))
             if now - last > STALL:
                 drift.append(f"- in-progress: {link} has no running agent and no activity since {last:%Y-%m-%d %H:%M} UTC (possibly stalled)")
@@ -503,8 +525,8 @@ def main() -> None:
 
     drift: list[str] = []
     eligible = eligible_items(items, lanes, state["viewer"], in_flight, drift)
-    outcomes, outcome_urls = pending_outcomes(items, lanes, in_flight)
-    drift += drift_for_items(items, lanes, in_flight, outcome_urls, now)
+    outcomes, outcome_urls = pending_outcomes(items, lanes, in_flight, state["viewer"])
+    drift += drift_for_items(items, lanes, in_flight, outcome_urls, now, state["viewer"])
     removed = clean_worktrees(root, worktrees, args.dry_run, drift)
     drift_path, drift_changed = write_drift(root, drift, args.dry_run)
 

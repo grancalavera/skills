@@ -40,6 +40,16 @@ gh project item-edit --project-id <project-id> --field-id <status-field-id> --id
 
 **Only signals newer than the card's last move count.** The card's Status `updatedAt` is the cut-off: comments, outcomes, reviews and CI runs older than it are history.
 
+## Who owns a card
+
+A card's owner is its assignee. A PR with no assignee is owned by its author. The user is whoever `gh` is logged in as. The sweep acts only on the user's own cards: it reports a quiet `in-progress` card as stalled and applies agent outcomes only when the user owns it, because other people's agents are invisible to it. It never changes assignees; it reports a card with the wrong number of owners in the drift report.
+
+| Lane | Expected owners |
+| ---- | --------------- |
+| `needs-triage`, `needs-info`, `done`, `wontfix` | any |
+| `ready-for-agent` | none, or only the user (others' cards are skipped) |
+| `ready-for-human`, `in-progress`, `in-review` | exactly one |
+
 ## Outcomes
 
 An agent ends its work with exactly one outcome, in its report and, when it posts a hand-back comment, in that comment's marker line. The marker line opens every comment an agent posts:
