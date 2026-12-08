@@ -36,10 +36,11 @@ TEMPLATE = Path(__file__).resolve().parent.parent / "assets" / "AGENTS.md"
 USAGE = "Usage: init [<owner> <number>]"
 NOTIFIER = "github:julienXX/terminal-notifier"
 MISE = f"""# Python 3.11+ runs the workspace and board-sweep skills' scripts (tomllib).
-# gh: the workspace, board-sweep and dispatcher skills read and move board cards with it.
+# gh (the GitHub CLI) is also required: install it yourself and run `gh auth login`.
+# Setup checks for it. mise doesn't pin it because mise's gh install fails
+# its signature check (aqua:cli/cli, Dec 2026).
 [tools]
 python = "3.13"
-gh = "latest"
 
 # terminal-notifier sends the dispatcher's clickable notifications (macOS only).
 [tools."{NOTIFIER}"]
@@ -47,7 +48,7 @@ version = "3.1.0"
 bin_path = "terminal-notifier.app/Contents/MacOS"
 """
 # Each tool mise.toml should pin, with the names mise accepts for it.
-MISE_TOOLS = {"python": ("python",), "gh": ("gh", "aqua:cli/cli"), "terminal-notifier": (NOTIFIER,)}
+MISE_TOOLS = {"python": ("python",), "terminal-notifier": (NOTIFIER,)}
 LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 TIMEOUT = 60
 
@@ -210,7 +211,7 @@ def main() -> None:
     mise = root / "mise.toml"
     if not mise.exists():
         mise.write_text(MISE)
-        print("  ✓ mise.toml: created with python, gh and terminal-notifier")
+        print("  ✓ mise.toml: created with python and terminal-notifier")
         print("\nSetup can't do these; run them once:")
         print("  1. mise trust && mise install")
         print(f"  2. {LSREGISTER} -f \"$(mise where {NOTIFIER})/terminal-notifier.app\"")

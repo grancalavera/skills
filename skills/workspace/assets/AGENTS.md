@@ -17,7 +17,7 @@ Read `workspace.toml` and the `workspace` skill's `board.md` before any work tie
 ├── AGENTS.md            conventions (this file)
 ├── CLAUDE.md -> AGENTS.md
 ├── workspace.toml       projects and board facts
-├── mise.toml            tools the skills need: Python, gh, terminal-notifier
+├── mise.toml            tools the skills need: Python, terminal-notifier (gh installed separately)
 ├── scratchpad/          git-ignored; scratch files, agent answers, board-drift.md
 ├── projects/<name>/     main clone of each project, kept on its default branch
 └── worktrees/<folder>/  one worktree per repo per issue, named by the workspace skill
