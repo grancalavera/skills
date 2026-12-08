@@ -1,6 +1,6 @@
 ---
 name: workspace
-description: Sets up a workspace around an existing GitHub board, finds its root, projects, board and worktree names from its `workspace.toml`, and syncs or adds its projects. Use when the user says "set up a workspace", "sync the workspace" or "add a project", when you start work in a worktree, or when another skill needs a workspace fact.
+description: Sets up a workspace around an existing GitHub board, finds its root, projects, board and worktree names from its `workspace.toml`, and syncs, adds or removes its projects. Use when the user says "set up a workspace", "sync the workspace", "add a project" or "remove a project", when you start work in a worktree, or when another skill needs a workspace fact.
 compatibility: Requires Python 3.11+ and Git; setup also needs the GitHub CLI (`gh`).
 ---
 
@@ -12,6 +12,8 @@ Layout under the root:
 
 ```
 <root>/
+├── AGENTS.md              the workspace's conventions
+├── CLAUDE.md -> AGENTS.md
 ├── workspace.toml
 ├── projects/<name>/        main clone of each project, kept clean on its default branch
 ├── worktrees/<folder>/     one worktree per repo per piece of work (see Worktrees)
@@ -26,14 +28,15 @@ The board must already exist on GitHub, with a Status option named after each la
 <this skill's dir>/scripts/init <owner> <number>
 ```
 
-It checks that `gh` has the `project` scope and that the board has all eight lanes, then creates whatever is missing: `workspace.toml` with `[board]` and `[board.lanes]` filled in, `projects/`, `worktrees/`, `scratchpad/`, and `.gitignore` lines that ignore those three folders. When a lane is missing, it names it and stops without writing anything. Rerun it, with or without the arguments, to check an existing workspace: it reports any `[board]` value that differs from GitHub and leaves `workspace.toml` unchanged. Done when it exits 0; on exit 1, report each listed problem. Then add each repo with `scripts/add`.
+It checks that `gh` has the `project` scope and that the board has all eight lanes, then creates whatever is missing: `workspace.toml` with `[board]` and `[board.lanes]` filled in, `projects/`, `worktrees/`, `scratchpad/`, `.gitignore` lines that ignore those three folders, `AGENTS.md` from [assets/AGENTS.md](assets/AGENTS.md) (the workspace's conventions: layout, facts and process, adding and removing projects, the board, the dispatcher), and a `CLAUDE.md` symlink to it. When a lane is missing, it names it and stops without writing anything. Rerun it, with or without the arguments, to check an existing workspace: it reports any `[board]` value that differs from GitHub and leaves `workspace.toml` unchanged, never overwrites `AGENTS.md`, and reports a `CLAUDE.md` that is not a symlink to it. Done when it exits 0; on exit 1, report each listed problem. Then add each repo with `scripts/add`.
 
-## Sync and add projects
+## Sync, add and remove projects
 
-Run the scripts beside this file from anywhere inside the workspace. Both need Python 3.11+ and Git.
+Run the scripts beside this file from anywhere inside the workspace. All need Python 3.11+ and Git.
 
 - `scripts/sync` clones each project in `workspace.toml` that `projects/` lacks and fast-forwards each clone to its default branch. It skips and lists any clone it cannot update safely (wrong branch, uncommitted changes, diverged), and any folder in `projects/` that `workspace.toml` lacks. Done when it exits 0; on exit 1, report each listed problem.
 - `scripts/add <remote> [name]` checks the remote has the default branch (`main`, or `--branch <name>`), appends `[projects.<name>]` to `workspace.toml` and clones it. The name defaults to the repository name. It leaves committing `workspace.toml` to the user.
+- `scripts/remove <name>` refuses, listing what it found, while the clone has worktrees, uncommitted changes, stashes or commits on no remote. Otherwise it deletes `[projects.<name>]` from `workspace.toml` and the clone. Never delete a clone by hand to get around a refusal; report the list.
 
 ## Worktrees
 

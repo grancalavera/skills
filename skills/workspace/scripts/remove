@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Remove a project from the workspace.
+
+Refuses while the clone in <root>/projects/<name> has worktrees, uncommitted
+changes, stashes or commits on no remote, and lists them. Otherwise deletes
+[projects.<name>] from workspace.toml and the clone. The root is the nearest
+directory, from the current one upward, that holds workspace.toml. Leaves
+committing workspace.toml to the user.
+
+Usage: remove <name>
+"""
+
+import sys
+
+if sys.version_info < (3, 11):
+    sys.exit("Needs Python 3.11+ (tomllib). Pin one in the workspace, e.g. python = \"3.13\" under [tools] in mise.toml.")
+
+import re
+import shutil
+import subprocess
+import tomllib
+from pathlib import Path
+
+CONFIG = "workspace.toml"
+USAGE = "Usage: remove <name>"
+HEADER = re.compile(r"^\s*\[")
+
+
+def find_root() -> Path:
+    for directory in [Path.cwd(), *Path.cwd().parents]:
+        if (directory / CONFIG).is_file():
+            return directory
+    sys.exit(f"No {CONFIG} found in {Path.cwd()} or any parent directory.")
+
+
+def git(*args: str, cwd: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+
+
+def unfinished_work(path: Path) -> list[str]:
+    """Everything in the clone that removing it would lose."""
+    found = []
+    listing = git("worktree", "list", "--porcelain", cwd=path)
+    if listing.returncode != 0:
+        return [f"git can't read {path}: {listing.stderr.strip() or 'no output'}"]
+    worktrees = [line.removeprefix("worktree ") for line in listing.stdout.splitlines() if line.startswith("worktree ")]
+    found += [f"worktree {w}" for w in worktrees[1:]]
+    found += [f"uncommitted: {line}" for line in git("status", "--porcelain", cwd=path).stdout.splitlines()]
+    found += [f"stash: {line}" for line in git("stash", "list", cwd=path).stdout.splitlines()]
+    unpushed = git("log", "--branches", "--not", "--remotes", "--format=%h %D %s", cwd=path)
+    if unpushed.returncode != 0:
+        found.append(f"git log failed: {unpushed.stderr.strip() or 'no output'}")
+    found += [f"unpushed: {line}" for line in unpushed.stdout.splitlines()]
+    return found
+
+
+def without_entry(text: str, name: str) -> str:
+    """Drop the [projects.<name>] table (and any [projects.<name>.*] subtable)."""
+    tables = (f"[projects.{name}]", f'[projects."{name}"]')
+    kept, skipping = [], False
+    for line in text.splitlines(keepends=True):
+        if HEADER.match(line):
+            header = line.strip().split("#")[0].strip()
+            skipping = header in tables or header.startswith((f"[projects.{name}.", f'[projects."{name}".'))
+        if not skipping:
+            kept.append(line)
+    return re.sub(r"\n{3,}", "\n\n", "".join(kept)).strip("\n") + "\n"
+
+
+def main() -> None:
+    if len(sys.argv) != 2:
+        sys.exit(USAGE)
+    name = sys.argv[1]
+    root = find_root()
+    config = root / CONFIG
+    text = config.read_text()
+    try:
+        projects = tomllib.loads(text).get("projects", {})
+    except tomllib.TOMLDecodeError as err:
+        sys.exit(f"{CONFIG} is invalid: {err}")
+    if name not in projects:
+        sys.exit(f"{name} is not in {CONFIG}.")
+
+    path = root / "projects" / name
+    if path.exists():
+        found = unfinished_work(path)
+        if found:
+            print(f"{name} has work that removing it would lose; nothing changed:", file=sys.stderr)
+            for line in found:
+                print(f"  - {line}", file=sys.stderr)
+            sys.exit(1)
+
+    updated = without_entry(text, name)
+    try:
+        left = tomllib.loads(updated).get("projects", {})
+    except tomllib.TOMLDecodeError as err:
+        sys.exit(f"Removing [projects.{name}] would leave {CONFIG} invalid ({err}); edit it by hand.")
+    if name in left:
+        sys.exit(f"Couldn't find the [projects.{name}] table in {CONFIG}; edit it by hand.")
+    config.write_text(updated)
+    print(f"  ✓ {name}: removed from {CONFIG}")
+
+    if path.exists():
+        shutil.rmtree(path)
+        print(f"  ✓ {name}: deleted {path.relative_to(root)}")
+    print(f"\nCommit {CONFIG} if the workspace versions it.")
+
+
+if __name__ == "__main__":
+    main()

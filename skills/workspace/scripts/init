@@ -4,11 +4,13 @@
 Checks that gh has the project scope and that the board's Status field has an
 option named after each of the eight lane roles, then creates what is missing:
 workspace.toml with [board] and [board.lanes] filled in, projects/, worktrees/,
-scratchpad/, and .gitignore lines that ignore those three folders. It never
+scratchpad/, .gitignore lines that ignore those three folders, AGENTS.md from
+the skill's template, and a CLAUDE.md symlink to it. It never
 creates a board or changes its lanes; add projects afterwards with add.
 
 Safe to rerun. On an existing workspace.toml it checks [board] against GitHub
-and reports what differs without editing it; with no owner and number given it
+and reports what differs without editing it; it never overwrites AGENTS.md or
+CLAUDE.md; with no owner and number given it
 reads them from that file. Exits 1 when anything needs attention.
 
 Usage: init [<owner> <number>]
@@ -29,6 +31,7 @@ CONFIG = "workspace.toml"
 ROLES = ("needs-triage", "needs-info", "ready-for-agent", "ready-for-human",
          "in-progress", "in-review", "done", "wontfix")
 FOLDERS = ("projects", "worktrees", "scratchpad")
+TEMPLATE = Path(__file__).resolve().parent.parent / "assets" / "AGENTS.md"
 USAGE = "Usage: init [<owner> <number>]"
 TIMEOUT = 60
 
@@ -60,7 +63,7 @@ def check_gh() -> None:
 
 def read_board(owner: str, number: int) -> dict:
     """Return the board's IDs and its lanes, keyed by role. Exits if a lane is missing."""
-    project_id = gh("project", "view", str(number), "--owner", owner, "--format", "json", "--jq", ".id").strip()
+    project = json.loads(gh("project", "view", str(number), "--owner", owner, "--format", "json"))
     fields = json.loads(gh("project", "field-list", str(number), "--owner", owner, "--format", "json", "--limit", "100"))
     status = next((f for f in fields.get("fields", []) if f.get("name") == "Status"), None)
     if not status or "options" not in status:
@@ -74,7 +77,7 @@ def read_board(owner: str, number: int) -> dict:
     if extra:
         print(f"  ! board {owner}/{number}: options with no role, which the skills never use: {', '.join(extra)}")
     print(f"  ✓ board {owner}/{number}: Status has all eight lanes")
-    return {"owner": owner, "number": number, "project-id": project_id,
+    return {"owner": owner, "number": number, "project-id": project["id"], "url": project.get("url", ""),
             "status-field-id": status["id"], "lanes": {r: options[r] for r in ROLES}}
 
 
@@ -165,8 +168,26 @@ def main() -> None:
         ignore.write_text(head + "".join(f"{line}\n" for line in missing))
         print(f"  ✓ .gitignore: ignores {', '.join(missing)}")
 
+    agents, claude = root / "AGENTS.md", root / "CLAUDE.md"
+    if not agents.exists() and not agents.is_symlink():
+        text = TEMPLATE.read_text()
+        for key, value in {"{workspace}": root.name, "{owner}": board["owner"],
+                           "{number}": str(board["number"]), "{board_url}": board["url"]}.items():
+            text = text.replace(key, value)
+        agents.write_text(text)
+        print("  ✓ AGENTS.md: created from the template")
+    if claude.is_symlink():
+        if Path(claude.readlink()) != Path("AGENTS.md"):
+            problems.append(f"CLAUDE.md links to {claude.readlink()}, not AGENTS.md")
+    elif claude.exists():
+        problems.append("CLAUDE.md is a regular file, not a symlink to AGENTS.md; merge it into AGENTS.md "
+                        "and replace it with: ln -s AGENTS.md CLAUDE.md")
+    else:
+        claude.symlink_to("AGENTS.md")
+        print("  ✓ CLAUDE.md: linked to AGENTS.md")
+
     if problems:
-        print(f"\nNeeds attention ({CONFIG} left unchanged):")
+        print(f"\nNeeds attention (nothing listed here was changed):")
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
