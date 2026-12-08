@@ -147,7 +147,8 @@ def main() -> None:
     existing = data.get("board")
     if target is None:
         if not existing or "owner" not in existing or "number" not in existing:
-            sys.exit(f"{USAGE}\nGive the board's owner and number; {CONFIG} has none to read.")
+            sys.exit(f"{USAGE}\nGive the board's owner and number; {CONFIG} has none to read. "
+                     "Ask the user which board; don't search for one.")
         target = existing["owner"], existing["number"]
     elif existing and (existing.get("owner"), existing.get("number")) != target:
         sys.exit(f"{CONFIG} already names board {existing.get('owner')}/{existing.get('number')}, "

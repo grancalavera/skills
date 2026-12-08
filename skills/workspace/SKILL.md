@@ -23,7 +23,7 @@ Layout under the root:
 
 ## Set up
 
-The board must already exist on GitHub, with a Status option named after each lane role ([workspace-toml.md](workspace-toml.md#building-the-board)). Setup never creates a board or changes its lanes. From the directory that becomes the root, run:
+The board must already exist on GitHub, with a Status option named after each lane role ([workspace-toml.md](workspace-toml.md#building-the-board)). Setup never creates a board or changes its lanes. The user names the board: its owner and number, or its URL (`https://github.com/orgs/<owner>/projects/<number>`, or `/users/<owner>/…`). If they have not, ask for it and stop until they answer. Never search for a board or pick one yourself, even one whose lanes fit. From the directory that becomes the root, run:
 
 ```bash
 <this skill's dir>/scripts/init <owner> <number>
