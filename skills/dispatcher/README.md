@@ -1,41 +1,33 @@
 # dispatcher
 
-Starts "dispatcher", a long-lived router session that hands every task to a background sub-agent in its own git worktree.
+Starts `dispatcher-<workspace>`, a long-lived router session that hands every task to a background sub-agent, claims board cards, applies agent outcomes and runs the `board-sweep` skill every 5 minutes. Workspace facts come from `workspace.toml` (see the `workspace` skill).
 
 ## Workflow
 
 ```mermaid
 stateDiagram-v2
     [*] --> CheckMarker: skill invoked
-    CheckMarker --> RouterLoop: DISPATCHER_SESSION=1, no parent session
+    CheckMarker --> Router: DISPATCHER_SESSION=1, no parent session
     CheckMarker --> DoTask: DISPATCHER_SESSION=1, sub-agent
     CheckMarker --> CheckRunning: marker unset
     DoTask --> [*]
 
-    CheckRunning --> AlreadyRunning: dispatcher in ListAgents
-    CheckRunning --> CheckTerminal: not running
+    CheckRunning --> AlreadyRunning: dispatcher-<workspace> in ListAgents
+    CheckRunning --> PrintCommand: not running
     AlreadyRunning --> [*]: "Dispatcher already running."
+    PrintCommand --> [*]: reply with the launch command (host or sbx sandbox), user runs it
 
-    CheckTerminal --> GhosttyOpen: TERM_PROGRAM is ghostty
-    CheckTerminal --> ManualSteps: other terminal
-    GhosttyOpen --> Started: script exits 0
-    GhosttyOpen --> ManualSteps: script fails, report error
-    Started --> [*]: "Dispatcher started."
-    ManualSteps --> [*]: user launches, agent refuses
-
-    GhosttyOpen: Open new window (default) or split
-    GhosttyOpen: DISPATCHER_SESSION=1 claude -n dispatcher 'be the dispatcher'
-
-    state RouterLoop {
-        [*] --> Waiting
-        Waiting --> ResolveContext: task arrives
-        Waiting --> Status: status query
+    state Router {
+        [*] --> FirstSweep: board in workspace.toml
+        [*] --> Waiting: no board
+        FirstSweep --> Waiting: /board-sweep, then /loop 5m /board-sweep
+        Waiting --> Claim: task arrives
+        Waiting --> Status: status request
         Status --> Waiting: answer from in-flight list
-        ResolveContext --> Launch
-        Launch --> Track: background sub-agent
-        Track --> Waiting
-        Track --> Relay: sub-agent finishes
-        Relay --> Done: send result to sender
-        Done --> Waiting
+        Claim --> Launch: card moved to in-progress, assigned to user
+        Claim --> Waiting: card held by someone else, tell user
+        Launch --> Waiting: background sub-agent tracked
+        Waiting --> Outcome: sub-agent reports
+        Outcome --> Waiting: move card, notify user
     }
 ```
