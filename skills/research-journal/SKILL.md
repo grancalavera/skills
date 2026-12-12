@@ -20,6 +20,8 @@ Use the `obsidian` CLI for creating, moving and renaming notes, and plain file t
 
 ## Steps
 
+**Back-filling a range of days?** Skip these steps and the Sonnet hand-off; go to "Back-filling many days" below.
+
 **In Claude Code, hand the work to Sonnet.** In a four-model comparison Leon couldn't tell the entries apart, but on a later run Haiku slipped back into details he had already rejected, and following his taste is the point of this skill. Sonnet followed it, at under half the cost of Opus. So if you're running in Claude Code and can start subagents, start one on Sonnet at medium effort (Agent tool: `model: sonnet`, `effort: medium`). Give it this skill's path, the day, Leon's exact request, and anything from this conversation the saved transcript may not have caught yet. Then relay its report. If you are that subagent, or subagents aren't available, follow the steps yourself.
 
 1. **Pick the day.** Today unless he names one ("yesterday", "Monday", a date). Use local dates.
@@ -90,6 +92,14 @@ The link carries the detail; the line says what he'd want to remember.
 ## Updating an existing entry
 
 If the day's note exists, extend it rather than rewrite it: Leon may have edited it by hand, and his edits win. Add new threads or bullets, update **Ended** if where he landed has changed, and move answered questions out of Open questions. Keep the entry within the length limit by tightening your own earlier bullets, not his. Rename the note (with `obsidian rename`) only if the day's centre has clearly moved, and say so in the report. If the day's own note sits outside a machine folder (entries from before 2026-12-12 do), move it into this machine's folder with `obsidian move` first. Leave other days' notes where they are.
+
+## Back-filling many days
+
+When Leon asks to back-fill the journal over a range of days, don't write the entries yourself: run `scripts/backfill.py` yourself, with no subagent (`--help` for options). It finds every day with sessions on this machine, skips days that already have an entry, and starts one headless Claude per remaining day, oldest first.
+
+1. Run it with `--dry-run`: it prints the date list, every date still to do, oldest first.
+2. Turn his request ("the oldest 3", "November", "since Monday") into dates from that list, and pass them as `--from` and `--to`. A range runs only the listed dates inside it, so first-to-last of the dates you picked runs exactly those dates.
+3. Run it for real in the background, and report what it prints.
 
 ## Commit and push
 
