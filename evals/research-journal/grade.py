@@ -84,12 +84,12 @@ def check(run_dir, ev, vault_notes, day_text):
     order = [name for _, name in callouts]
     ok = callouts and all((fold == "-") == (name == "New") for fold, name in callouts) and order in (["Shaky", "New"], ["Shaky"], ["New"])
     add("Concepts are tip callouts: 'Shaky concepts' open and first, 'New concepts' folded", ok, f"callouts: {callouts}")
-    no_find = [i + 1 for i, t in enumerate(threads) if "find it" not in t.lower()]
-    add("Every thread says where to find the detail ('Find it')", threads and not no_find,
+    no_find = [i + 1 for i, t in enumerate(threads) if not re.search(r"\bsee:", t, re.I)]
+    add("Every thread has a 'See:' pointer to the detail", threads and not no_find,
         f"{len(threads)} threads; without: {no_find}" if no_find else f"{len(threads)} threads, all have it")
     oq = [l for l in secs.get("## Open questions", "").splitlines() if re.match(r"\s*- ", l)]
-    bad = [l.strip()[:60] for l in oq if "open since" not in l.lower() or "find it" not in l.lower()]
-    add("Every open question has a 'Find it' pointer and an 'Open since' date", oq and not bad,
+    bad = [l.strip()[:60] for l in oq if "open since" not in l.lower() or not re.search(r"\bsee:", l, re.I)]
+    add("Every open question has a 'See:' pointer and an 'Open since' date", oq and not bad,
         f"{len(oq)} questions; missing either: {bad}" if bad else f"{len(oq)} questions, all have both")
 
     artifacts = set(re.findall(r"https://claude\.ai/artifact/[\w-]+", day_text))
@@ -132,13 +132,12 @@ def main():
     it, evals_path, vault = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
     evals = {e["name"]: e for e in json.load(open(evals_path))["evals"]}
     vault_notes = note_names(vault)
-    inputs = Path(__file__).parents[2] / "skills/research-journal-workspace/inputs"
+    inputs = Path(os.environ.get("JOURNAL_INPUTS", Path(__file__).parents[2] / "skills/research-journal-workspace/inputs"))
     for name, ev in evals.items():
         day_text = (inputs / f"day-{ev['date']}.md").read_text()
-        for cfg in ("with_skill", "without_skill", "old_skill"):
-            run = it / name / cfg
-            if not (run / "outputs").exists():
-                continue
+        # Every folder with outputs/ is a run: with_skill, without_skill, or one per model.
+        for run in sorted(p for p in (it / name).glob("*") if (p / "outputs").is_dir()):
+            cfg = run.name
             res = check(run, ev, vault_notes, day_text)
             passed = sum(r["passed"] for r in res)
             json.dump({"expectations": res, "summary": {"passed": passed, "failed": len(res) - passed,

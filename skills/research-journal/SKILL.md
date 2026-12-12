@@ -20,6 +20,8 @@ Use the `obsidian` CLI for creating, moving and renaming notes, and plain file t
 
 ## Steps
 
+**In Claude Code, hand the work to Haiku.** Leon compared four models on the same day and couldn't tell their entries apart, and Haiku costs a fraction of the others. So if you're running in Claude Code and can start subagents, start one on Haiku at medium effort (Agent tool: `model: haiku`, `effort: medium`). Give it this skill's path, the day, Leon's exact request, and anything from this conversation the saved transcript may not have caught yet. Then relay its report. If you are that subagent, or subagents aren't available, follow the steps yourself.
+
 1. **Pick the day.** Today unless he names one ("yesterday", "Monday", a date). Use local dates.
 2. **Collect the day's sessions.** Run the bundled script and save its output to a scratch file:
    ```bash
@@ -38,7 +40,7 @@ The journal records thinking, not activity: what he wanted to understand or deci
 
 Aim for 250–400 words; a very full day may reach 500. Every section is bullets, one idea per bullet, a line or two each.
 
-Write at the level of outcomes, not process. Interpret and collapse: read what happened, decide what it amounted to, and say that in one plain line, the way he'd tell a colleague. Not how Claude got there, which wrong turns it took, or which file held the data. For example:
+Write at the level of outcomes, not process. Interpret and collapse: read what happened, decide what it amounted to, and say that in one plain line, the way he'd report progress to his manager. Not how Claude got there, which wrong turns it took, or which file held the data. The manager test also decides what stays: he wouldn't tell his manager that he saved a file in the wrong folder and moved it, so the entry doesn't either. For example:
 
 - Process (too much): "The migration picked up `DATABASE_URL` from my shell, which still pointed at production, and dropped the `events` table. Claude added a check that refuses any URL without `localhost` and asks [y/N] before a drop."
 - Outcome (right): "I ran a migration against production by mistake and lost the events table; Claude added a guard. Restored from backup: <what>. Lost for good: <what>."
@@ -59,7 +61,7 @@ The link carries the detail; the line says what he'd want to remember.
 ### <Topic, named by its content>
 
 - <What he asked or proposed, what turned out true, where he's leaning.>
-- **Find it:** <[[vault note]], [artifact title](url), repo/issue, session "<title>" `<first 8 chars of id>`>
+- **See:** <[[vault note]], [artifact title](url), repo/issue, session "<title>" `<first 8 chars of id>`>
 
 ## Concepts
 
@@ -71,15 +73,15 @@ The link carries the detail; the line says what he'd want to remember.
 
 ## Open questions
 
-- <Question, in his words where possible.> Find it: <pointer>. Open since <YYYY-MM-DD>.
+- <Question, in his words where possible.> See: <pointer>. Open since <YYYY-MM-DD>.
 ```
 
 - **Title:** a few plain words that capture the day, like `Harness first`. No "Research journal" suffix, nothing poetic. No date line under it: the filename carries the date.
-- **Corrections:** record one only when it changed what he understands or decided (his first idea, then what replaced it), in a line. Claude's own wrong turns are process: leave them out.
+- **Corrections:** leave them out by default. A day is full of small fixes: a fact Claude got wrong and he put right, a misread, a slip in a name or a path. Those are process, whoever made them, even when he made the correction himself. Keep a correction only when it changed the direction of the work (what he's building, testing or asking next), and then say the new direction, not the story of the fix.
 - **Threads:** three to five on a normal day. Merge small ones; put a stray question that taught him something in Concepts instead.
-- **Find it:** every thread and every open question says where the detail lives, so he can go straight there. Link artifacts by their claude.ai URL whenever the day published or used one. Name the session by its title and short id, which `collect_day.py` prints in each session header.
+- **See:** every thread and every open question says where the detail lives (label it "See:", Leon's choice over "Find it"), so he can go straight there. Link artifacts by their claude.ai URL whenever the day published or used one. Name the session by its title and short id, which `collect_day.py` prints in each session header.
 - **Concepts:** two Obsidian tip callouts. **Shaky concepts** comes first and stays open: terms he struggles to internalise: ones he asked about again, confused with a neighbour (pass-to-fail vs pass-to-pass), or got corrected on. When an earlier entry already lists the term, mark it "also <date>": a term that keeps coming back is the signal he wants. **New concepts** comes second and is folded (`[!tip]-`), so it stays out of the way: terms he met for the first time. Leave out a callout that would be empty.
-- **Open questions:** keep it to real unresolved questions and unfinished work he means to return to. Carry forward any open question from earlier entries that today's transcripts didn't resolve and that came up again or stays relevant, keeping its original "Open since" date; an item open for several entries is exactly what he wants to see. Drop questions today resolved, and say so in the thread.
+- **Open questions:** keep it to real unresolved questions and unfinished work he means to return to. Carry forward any open question from entries dated before the day you're writing (never from later ones, when you back-fill an old day) that today's transcripts didn't resolve and that came up again or stays relevant, keeping its original "Open since" date; an item open for several entries is exactly what he wants to see. Drop questions today resolved, and say so in the thread.
 - **Voice:** first person, as Leon ("I asked…", "I'm leaning towards…"). He reads it as his own record.
 - **Hold choices loosely.** Most choices in a session are working choices: Claude proposed something and he went along with it, or he picked an option to keep moving. He doesn't consider those settled, and an entry that says "Decided:" makes them look closed when he'd return to them. Write them as what they are: "For now…", "Leaning towards…", "I went with X to keep moving", "Claude suggested X; I didn't push back". Use "decided" only when he said in his own words that the matter is closed, and quote or point to where. When unsure, phrase it tentatively: overstating a decision misleads him more than understating one.
 - **Only what happened.** Every claim must come from the transcripts; your replies there are clipped, so if a number or conclusion was cut off, leave it out rather than guess. Don't add background knowledge. A `[[wiki link]]` must match a real note.
@@ -87,7 +89,7 @@ The link carries the detail; the line says what he'd want to remember.
 
 ## Updating an existing entry
 
-If the day's note exists, extend it rather than rewrite it: Leon may have edited it by hand, and his edits win. Add new threads or bullets, update **Ended** if where he landed has changed, and move answered questions out of Open questions. Keep the entry within the length limit by tightening your own earlier bullets, not his. Rename the note (with `obsidian rename`) only if the day's centre has clearly moved, and say so in the report. If the note sits outside a machine folder (entries from before 2026-12-12 do), move it into this machine's folder with `obsidian move` first.
+If the day's note exists, extend it rather than rewrite it: Leon may have edited it by hand, and his edits win. Add new threads or bullets, update **Ended** if where he landed has changed, and move answered questions out of Open questions. Keep the entry within the length limit by tightening your own earlier bullets, not his. Rename the note (with `obsidian rename`) only if the day's centre has clearly moved, and say so in the report. If the day's own note sits outside a machine folder (entries from before 2026-12-12 do), move it into this machine's folder with `obsidian move` first. Leave other days' notes where they are.
 
 ## Commit and push
 

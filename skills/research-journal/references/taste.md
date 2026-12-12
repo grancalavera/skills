@@ -19,6 +19,8 @@ Rules Leon has stated about the journal, newest last. They override the defaults
 - **Outcomes, not process.** A high-level description of what happened; interpret and collapse with judgement. Claude's wrong turns, file locations and intermediate numbers are noise; one line plus a link is enough. (2026-12-12, round 2)
 - **Concepts in Obsidian tip callouts:** "Shaky concepts" first and prominent, "New concepts" less prominent. (2026-12-12, round 2)
 - **Less assertive about decisions.** I hold most choices loosely. Don't write "Decided:" for something Claude proposed and I went along with; say it's a working choice or where I'm leaning. Example I objected to: "Decided: <a file format Claude proposed>… <a working rule for the dataset>." I don't consider those settled. (2026-12-12, round 3)
+- **Don't report the day's small corrections.** Fixing a wrong fact along the way (that a repo is our own IP, not a client's) is like saving a file in the wrong folder and moving it: you wouldn't tell your boss. Keep a correction only if it changed the direction of the work. (2026-12-12, round 4)
+- **Label pointers "See:", not "Find it".** The pointer itself stays; only the wording changes. (2026-12-12, round 4)
 - **Main point first, then detail.** This is his general writing rule, so "The day" ends with where he landed. (standing preference)
 - **Section headings name their content.** Never "Bottom line" or "BLUF"; "TL;DR" is allowed. (standing preference, TL;DR allowed 2026-12-10)
 
@@ -39,3 +41,9 @@ Raw comments from review rounds, so rules above can be traced to what he said.
 
 > I think in general, I am less assertive. And for example, I don't consider these matters settled:
 > "Decided: <a file format Claude proposed, so a colleague can read it>. <a working rule for the dataset>." (specifics removed for this public repo)
+
+### 2026-12-12, round 4
+
+> Overall, there is this tendency to highlight what Claude did. For example, a correction that <a repo> is <our own> IP and not a client project. That's not really important. That's just something that happened throughout the day. It's like, for example, if I was trying to summarize my progress in a project to my boss. If I said something, oh, you know what? I was creating a file for something and I made it in the wrong directory, so I just rename it and put it in the correct directory. It's not really important.
+
+On the Haiku entry: "I don't like this: Find it: session "<title>" <id> . I don't like "Find it", not the concept but the wording, use "See:" Instead."
