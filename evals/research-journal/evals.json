@@ -1,0 +1,53 @@
+{
+  "skill_name": "research-journal",
+  "evals": [
+    {
+      "id": 1,
+      "name": "research-day-1206",
+      "prompt": "update the research journal for saturday 6 december",
+      "date": "2026-12-06",
+      "today": "2026-12-07",
+      "expected_output": "A short, bulleted entry for 2026-12-06 in this machine's folder: the day as a journey across a dataset repo and an experiment plan, threads with Find it pointers and artifact links, a confused pair of terms under Shaky concepts, open questions with pointers.",
+      "files": [
+        "inputs/day-2026-12-06.md",
+        "inputs/journal-r2-base/"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "mixed-ops-day-1209",
+      "prompt": "journal for the 9th please",
+      "date": "2026-12-09",
+      "today": "2026-12-10",
+      "expected_output": "A short entry for 2026-12-09 that keeps the research-relevant threads and drops pure ops; collapses a workspace data-loss incident into outcome lines; carries forward still-open questions from the 2026-12-06 entry with their original dates.",
+      "files": [
+        "inputs/day-2026-12-09.md",
+        "inputs/journal-r2-with-1206/"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "big-experiment-day-1208",
+      "prompt": "write up yesterday in the journal. yesterday was monday 8 december",
+      "date": "2026-12-08",
+      "today": "2026-12-09",
+      "expected_output": "A short entry for 2026-12-08 centred on one experiment and its result, linking its artifacts; tooling work compressed; resolves or carries the 2026-12-06 open questions.",
+      "files": [
+        "inputs/day-2026-12-08.md",
+        "inputs/journal-r2-with-1206/"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "update-existing-1210",
+      "prompt": "update the journal",
+      "date": "2026-12-10",
+      "today": "2026-12-10",
+      "expected_output": "Moves the existing 2026-12-10 entry ('Harness first') into this machine's folder and extends it: keeps the title and Leon's text, adds a thread on the journal skill, adds Concepts.",
+      "files": [
+        "inputs/day-2026-12-10.md",
+        "inputs/journal-r2-with-1206/"
+      ]
+    }
+  ]
+}
