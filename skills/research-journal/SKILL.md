@@ -20,7 +20,7 @@ Use the `obsidian` CLI for creating, moving and renaming notes, and plain file t
 
 ## Steps
 
-**In Claude Code, hand the work to Haiku.** Leon compared four models on the same day and couldn't tell their entries apart, and Haiku costs a fraction of the others. So if you're running in Claude Code and can start subagents, start one on Haiku at medium effort (Agent tool: `model: haiku`, `effort: medium`). Give it this skill's path, the day, Leon's exact request, and anything from this conversation the saved transcript may not have caught yet. Then relay its report. If you are that subagent, or subagents aren't available, follow the steps yourself.
+**In Claude Code, hand the work to Sonnet.** In a four-model comparison Leon couldn't tell the entries apart, but on a later run Haiku slipped back into details he had already rejected, and following his taste is the point of this skill. Sonnet followed it, at under half the cost of Opus. So if you're running in Claude Code and can start subagents, start one on Sonnet at medium effort (Agent tool: `model: sonnet`, `effort: medium`). Give it this skill's path, the day, Leon's exact request, and anything from this conversation the saved transcript may not have caught yet. Then relay its report. If you are that subagent, or subagents aren't available, follow the steps yourself.
 
 1. **Pick the day.** Today unless he names one ("yesterday", "Monday", a date). Use local dates.
 2. **Collect the day's sessions.** Run the bundled script and save its output to a scratch file:
