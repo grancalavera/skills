@@ -7,7 +7,6 @@ Rules Leon has stated about the journal, newest last. They override the defaults
 - **One note per day, never one long document.** (2026-12-10)
 - **The title is a few compact words that capture the day**, like `Harness first`. No generic suffix such as "Research journal": every entry would carry it, so it says nothing. Not poetic. (2026-12-10)
 - **No date line under the title.** The filename starts with the date already. (2026-12-10)
-- **No index note.** Just the daily entries in the folder. (2026-12-10)
 - **Write for picking up after a gap.** The test of every line: would it help me, days later, see what I was doing, what to pick up, or where to find the detail? (2026-12-12)
 - **Short and scannable.** Bullets, top-down, enough to give an idea of what happened only. The first entries ran to 2,000 words and were too long. (2026-12-12)
 - **The day as a journey:** where I started, where I ended. Not under a heading called "Context". (2026-12-12)
@@ -29,7 +28,6 @@ Rules Leon has stated about the journal, newest last. They override the defaults
 Raw comments from review rounds, so rules above can be traced to what he said.
 
 - 2026-12-10, on the first entry ("Harness first"): "okay-ish. It's good enough."
-- 2026-12-10, on the test runs: "I don't want an index".
 - 2026-12-12, round 1 review, 6 Dec with skill: "I like the way the context is presented like a journey of the day: what I started where I ended. I don't like the title "Context", and is too wordy. Include links to artifacts when they exist." On a paragraph about a correction in a PR investigation: "too many details, is enough to give an idea of what happened only." "Add a section towards the end with new concepts learned, and also highlight concepts that I struggle to internalise." "Keep open questions." "Report: I like it but make it much shorter."
 - 2026-12-12, round 1 review, every other entry: "too long".
 - 2026-12-12, round 1 summary: "what is important is to try to think what would I be using them for… the gap from Friday to Monday… What is important to pick up? … in the open questions, can those be traced to see like something that I repeatedly fail to complete, something that I repeatedly continue asking? … hints to where to find that information." "say which environment this was taken from… namespace them with the name of the actual laptop." "easier to scan, like top down, something like bullet points."

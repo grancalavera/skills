@@ -110,7 +110,8 @@ def check(run_dir, ev, vault_notes, day_text):
     add("No banned phrases (load-bearing, bottom line, BLUF, …)", not hits, f"found: {hits}" if hits else "none")
     decided = re.findall(r"[^\n]*\b(?:decided|settled on)\b[^\n]*", strip_quotes(body), re.I)
     add("Choices not written as decided (no 'decided'/'settled on')", not decided, "; ".join(d.strip()[:80] for d in decided) or "none")
-    add("Writes no index note", not list(journal.rglob("Research Journal.md")), "checked")
+    extra = [p.name for p in journal.rglob("*.md") if not re.match(r"\d{4}-\d{2}-\d{2} - ", p.name)]
+    add("Writes no index or other non-entry note", not extra, f"found: {extra}" if extra else "only dated entries")
 
     if ev["name"] == "update-existing-1210":
         add("Keeps the existing name 'Harness first'", title == "Harness first", title)

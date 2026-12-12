@@ -14,7 +14,7 @@ Write every entry for that reader: Leon, days later, scanning top-down to decide
 
 - Vault: `zettelkasten`. Folder: `4. Projects/Research Journal/<machine>/`.
 - `<machine>` is this computer's name, from `scutil --get ComputerName` (fall back to `hostname -s`), lowercased with spaces turned into hyphens, e.g. `work-laptop`. Leon runs the journal on his personal and work laptops; each machine sees only its own sessions, so each writes its own folder.
-- One note per day: `YYYY-MM-DD - <title>.md`. No index note: the date prefix sorts the folder.
+- One note per day: `YYYY-MM-DD - <title>.md`.
 
 Use the `obsidian` CLI for creating, moving and renaming notes, and plain file tools for writing text into them (the CLI has no in-place edit). Before the first write, check `obsidian vault info=name` prints `zettelkasten`; if it doesn't, stop and ask Leon to switch vaults. Every CLI failure exits 0, so read the output and treat a leading `Error:` as failure. Get the vault's disk path from `obsidian vault info=path`.
 
