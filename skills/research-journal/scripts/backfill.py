@@ -3,7 +3,7 @@
 
 Usage:
   python3 <skill-dir>/scripts/backfill.py [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--dry-run]
-      [--transcripts-only] [--min-prompts N] [--redo] [--no-push] [--state-dir DIR]
+      [--transcripts-only] [--min-prompts N] [--redo] [--no-push] [--no-sign] [--state-dir DIR]
 
 Needs only Python 3's standard library, the `claude` and `obsidian` CLIs, and git. It finds
 Claude Code's data in $CLAUDE_CONFIG_DIR (default ~/.claude), the vault through the obsidian
@@ -26,7 +26,9 @@ For each local day with Claude Code activity on this machine and no entry yet, o
      or that the agent replied SKIP; stops at the first failure.
 
 A day the agent skips (nothing worth an entry) leaves no entry, so the next run tries it again.
-Pushes the vault once at the end (unless --no-push). Days run in order because each entry
+Pushes the vault once at the end (unless --no-push or --no-sign). --no-sign makes the agents'
+commits unsigned, for a run too long for the signing agent to stay unlocked; the script then
+skips the push and prints the command that signs every unpushed commit in one pass. Days run in order because each entry
 carries open questions forward from earlier entries.
 """
 import argparse
@@ -182,6 +184,8 @@ def main():
                     help="history-only days need this many substantive prompts (default 2)")
     ap.add_argument("--redo", action="store_true", help="also run days that already have an entry")
     ap.add_argument("--no-push", action="store_true")
+    ap.add_argument("--no-sign", action="store_true",
+                    help="agents commit unsigned; implies --no-push; sign the batch afterwards")
     ap.add_argument("--state-dir", type=Path, default=Path(tempfile.gettempdir()) / "research-journal-backfill",
                     help="where digests and logs go (default: <system temp dir>/research-journal-backfill)")
     a = ap.parse_args()
@@ -221,6 +225,12 @@ def main():
     if a.dry_run or not todo:
         return 0
 
+    env = os.environ.copy()
+    if a.no_sign:
+        # One-off git config for the agents only (GIT_CONFIG_COUNT/KEY/VALUE); the vault's config stays as it is.
+        n = int(env.get("GIT_CONFIG_COUNT", "0"))
+        env.update({"GIT_CONFIG_COUNT": str(n + 1), f"GIT_CONFIG_KEY_{n}": "commit.gpgsign", f"GIT_CONFIG_VALUE_{n}": "false"})
+
     for i, (day, source) in enumerate(todo, 1):
         digest = STATE / "digests" / f"{day}.md"
         prompt = PROMPT.format(skill=SKILL, day=day, machine=machine, digest=digest,
@@ -231,7 +241,7 @@ def main():
             ["claude", "-p", prompt, "--model", "sonnet", "--effort", "medium",
              "--no-session-persistence", "--output-format", "json",
              "--add-dir", str(SKILL), str(STATE), "--allowedTools", *ALLOWED_TOOLS],
-            cwd=vault, capture_output=True, text=True,
+            cwd=vault, env=env, capture_output=True, text=True,
         )
         (STATE / "logs" / f"{day}.json").write_text(run.stdout + ("\n--- stderr ---\n" + run.stderr if run.stderr else ""))
         try:
@@ -248,7 +258,9 @@ def main():
             sys.exit(f"    failed (exit {run.returncode}); see {STATE / 'logs' / f'{day}.json'}. "
                      "Fix and rerun; days with an entry are skipped.")
 
-    if not a.no_push:
+    if a.no_sign:
+        print(f"Commits are unsigned. Sign every unpushed commit with:\n  git -C '{vault}' rebase -f --gpg-sign @{{u}}")
+    elif not a.no_push:
         push = subprocess.run(["git", "-C", vault, "push"], capture_output=True, text=True)
         print("Pushed the vault." if push.returncode == 0 else f"Push failed:\n{push.stderr}")
     return 0
