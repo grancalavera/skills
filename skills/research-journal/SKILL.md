@@ -29,7 +29,7 @@ Use the `obsidian` CLI for creating, moving and renaming notes, and plain file t
    python3 <skill-dir>/scripts/collect_day.py YYYY-MM-DD --list   # one line per session
    ```
    It prints every session from every project on this machine that day: his messages, your replies (clipped), and a line for each note written, vault command, commit and published artifact. Read all of it. The current session is included up to its last saved message; add anything said since from the conversation itself.
-3. **Read what exists.** Today's entry if it exists, and the entries from the last two weeks in every machine folder: you need their Open questions and Concepts to trace what keeps coming back (see below). Read `references/taste.md`: it records what Leon has said he likes and dislikes, and it overrides anything here that conflicts with it.
+3. **Read what exists.** Today's entry if it exists, and the entries from the last two weeks in this machine's folder: you need their Open questions and Concepts to trace what keeps coming back (see below). Read `references/taste.md`: it records what Leon has said he likes and dislikes, and it overrides anything here that conflicts with it.
 4. **Write or update the entry** (see below).
 5. **Commit and push** only the entry (see below).
 6. **Report** in at most five short lines: the note's name, the day in one sentence, anything carried over or repeated, and the commit. Open the note with `obsidian open path="..."`.
