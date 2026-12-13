@@ -2,20 +2,20 @@
 """Count research-journal days per topic per month, from a topics file of keyword patterns.
 
 Usage:
-  python3 journal_topics.py <journal-dir> [--machine NAME | --all-machines] --headings
+  python3 journal_topics.py <journal-dir> --headings
       Print every thread heading with its day, one per line, for drafting a topics file.
-  python3 journal_topics.py <journal-dir> [--machine NAME | --all-machines] --topics <topics.json> --out <dir>
+  python3 journal_topics.py <journal-dir> [--topics <topics.json>] --out <dir>
       Write <dir>/topics-by-month.json and <dir>/entries-by-month.json, each {rows, meta},
       and print a summary plus the headings that match no topic.
 
 <journal-dir> is the vault's "Research Journal" folder. Entries are "<YYYY-MM-DD> - <title>.md";
 their threads are their "### " headings.
 
-By default only this machine's subfolder counts: <journal-dir>/<machine>, where <machine> is
-`scutil --get ComputerName` (falling back to `hostname -s`), lowercased, spaces turned into
-hyphens, as the research-journal skill names it. The script stops if that folder doesn't exist.
---machine NAME reads another machine's subfolder instead. --all-machines reads every entry
-under <journal-dir>, in any machine's subfolder or at its top level.
+Each machine has its own journal, topics and dashboard. The script reads only this machine's
+subfolder, <journal-dir>/<machine>, where <machine> is `scutil --get ComputerName` (falling back
+to `hostname -s`), lowercased, spaces turned into hyphens, as the research-journal skill names
+it, and stops if that folder doesn't exist. The topics file is <journal-dir>/<machine>/topics.json
+unless --topics names another, such as a draft.
 
 topics.json:
   {"topics": [{"name": "...", "pattern": "<Python regex, case-insensitive>"}, ...],
@@ -23,7 +23,7 @@ topics.json:
    "dashboard": "<artifact slug>"}            # optional; the skill records it
 
 A heading takes every topic whose pattern it matches. A day counts once for a topic when any
-of its threads (across machines) matches; a day with no matching thread falls back to its
+of its threads matches; a day with no matching thread falls back to its
 titles. Months run from the first entry's month to the last's, with zeros filled in.
 Needs only Python 3's standard library.
 """
@@ -66,22 +66,15 @@ def month_range(first, last):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("journal", type=Path)
-    scope = ap.add_mutually_exclusive_group()
-    scope.add_argument("--machine", help="read this machine's subfolder (default: this computer's name)")
-    scope.add_argument("--all-machines", action="store_true", help="read every entry under the journal folder")
     ap.add_argument("--headings", action="store_true", help="list thread headings and exit")
-    ap.add_argument("--topics", type=Path)
+    ap.add_argument("--topics", type=Path, help="topics file (default: <journal-dir>/<machine>/topics.json)")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
 
-    if a.all_machines:
-        root, scope_label = a.journal, "all machines"
-    else:
-        machine = a.machine or machine_name()
-        root, scope_label = a.journal / machine, f"machine {machine}"
-        if not root.is_dir():
-            sys.exit(f"No journal folder for machine '{machine}': {root} doesn't exist. "
-                     f"Pass --machine NAME or --all-machines.")
+    machine = machine_name()
+    root, scope_label = a.journal / machine, f"machine {machine}"
+    if not root.is_dir():
+        sys.exit(f"No journal folder for this machine ('{machine}'): {root} doesn't exist.")
     found = list(entries(root))
     if not found:
         sys.exit(f"No entries named 'YYYY-MM-DD - title.md' under {root}")
@@ -90,8 +83,11 @@ def main():
             for t in threads or [f"(title) {title}"]:
                 print(f"{day}\t{t}")
         return 0
-    if not (a.topics and a.out):
-        ap.error("--topics and --out are required unless --headings")
+    if not a.out:
+        ap.error("--out is required unless --headings")
+    a.topics = a.topics or root / "topics.json"
+    if not a.topics.is_file():
+        sys.exit(f"No topics file at {a.topics}. Draft one first (--headings).")
 
     spec = json.loads(a.topics.read_text(encoding="utf-8"))
     topics = [(t["name"], re.compile(t["pattern"], re.I)) for t in spec["topics"]]
