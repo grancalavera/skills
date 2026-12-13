@@ -1,0 +1,295 @@
+<meta name="dash-one-writer">
+<meta name="dash-form" content="freeform">
+<style>
+.jt{font-family:var(--font-anthropic-sans);color:var(--color-fg);display:flex;flex-direction:column;gap:var(--cds-gap-lg)}
+.jt h1{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);margin:0}
+.jt h2{font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium);margin:0 0 var(--cds-gap-xs)}
+.jt .lede{margin:var(--cds-gap-xs) 0 0;max-width:62ch}
+.jt .muted{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption)}
+.jt .card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-lg)}
+.jt .plot{position:relative;min-height:340px}
+.jt .mini{position:relative;min-height:110px}
+.jt .legend{display:flex;flex-wrap:wrap;gap:var(--cds-gap-xs) var(--cds-gap-sm);margin:var(--cds-gap-sm) 0;font-size:var(--cds-font-size-caption);min-height:1.2em}
+.jt .jt-key{display:inline-flex;align-items:center;gap:6px;font:inherit;color:inherit;background:none;border:1px solid transparent;border-radius:999px;padding:2px 8px;cursor:pointer}
+.jt .jt-key:hover{border-color:var(--color-border-line)}
+.jt .jt-key[aria-pressed="true"]{border-color:var(--color-fg-muted)}
+.jt .jt-clear{border-color:var(--color-border-line)}
+.jt .jt-key i{display:inline-block;width:14px;height:2px;border-radius:1px}
+.jt .jt-ref{display:inline-flex;align-items:center;gap:6px;padding:2px 8px}
+.jt .jt-ref i{display:inline-block;width:14px;height:0;border-top:2px dashed var(--cds-chart-muted)}
+.jt .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:var(--cds-gap-md);min-height:150px}
+.jt .grid h3{font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium);margin:0;display:flex;justify-content:space-between;gap:var(--cds-gap-sm)}
+.jt .grid h3 span{color:var(--color-fg-muted);font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap}
+.jt svg text{fill:var(--cds-text-secondary);font-size:var(--cds-font-size-caption);font-family:var(--font-anthropic-sans)}
+.jt .axis path,.jt .axis line{stroke:var(--cds-chart-axis)}
+.jt .gridline line{stroke:var(--cds-chart-grid)}
+.jt .gridline path{display:none}
+.jt .tip{position:absolute;pointer-events:none;background:var(--cds-surface-popover);border:1px solid var(--cds-border);box-shadow:var(--cds-shadow-popover);border-radius:var(--cds-radius);padding:var(--cds-pad-sm) var(--cds-pad-md);font-size:var(--cds-font-size-caption);min-width:190px;z-index:2}
+.jt .tip b{display:block;margin-bottom:4px}
+.jt .tip div{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}
+.jt .tip div span:first-child{display:inline-flex;align-items:center;gap:6px}
+.jt .tip i{display:inline-block;width:10px;height:2px}
+.jt table{border-collapse:collapse;width:100%;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums}
+.jt th,.jt td{text-align:right;padding:4px 6px;border-bottom:1px solid var(--color-border-line);white-space:nowrap}
+.jt th:first-child,.jt td:first-child{text-align:left}
+.jt .scroll{overflow-x:auto}
+.jt details summary{cursor:pointer;font-weight:var(--cds-font-weight-medium)}
+.jt details p{max-width:70ch}
+</style>
+
+<div class="jt">
+  <header id="title">
+    <h1>Research journal topics by month</h1>
+    <p class="lede">Across <b data-draw="n-entries" data-source="summary" data-field="entries" data-row="0" class="dash-skeleton">—</b> journal days from <span data-draw="first" data-source="summary" data-field="first" data-row="0">—</span> to <span data-draw="last" data-source="summary" data-field="last" data-row="0">—</span>, <b data-draw="top-topic" data-source="summary" data-field="topTopic" data-row="0">—</b> comes up on the most days (<span data-draw="top-days" data-source="summary" data-field="topDays" data-row="0">—</span>). Each line counts the days in a month whose entry has at least one thread on that topic, so one day can count for several topics.</p>
+  </header>
+
+  <section class="card" id="all-topics" data-embeddable>
+    <h2>Days per topic, each month</h2>
+    <p class="muted" style="margin:0">Up to eight lines: past eight topics, the smallest are summed as "Other". The dashed line is the number of journal days that month, for scale. Click topics in the key to show only their lines; click again to remove one. Point at the chart to read a month.</p>
+    <div class="legend" data-draw="legend" data-source="folded"></div>
+    <div class="plot dash-skeleton" data-draw="main" data-source="folded entries"></div>
+  </section>
+
+  <section id="each-topic">
+    <h2>Each topic on its own</h2>
+    <p class="muted" style="margin:0 0 var(--cds-gap-sm)">Same scale in every panel; the grey lines are the other topics.</p>
+    <div class="grid dash-skeleton" data-draw="minis" data-source="topics totals"></div>
+  </section>
+
+  <section class="card" id="table">
+    <h2>The counts as a table</h2>
+    <div class="scroll"><table data-draw="table"></table></div>
+  </section>
+
+  <details id="method">
+    <summary>How the topics are counted</summary>
+    <p>Each journal entry lists its threads under "###" headings. A script gives each heading every topic whose keyword pattern it matches, and a day counts once for a topic when any of its threads matches. Catch-all headings such as "Smaller items" are skipped. Some headings match two topics and count for both; a few match none. The script, the topics with their patterns, and how many headings matched are in Sources.</p>
+  </details>
+</div>
+
+<script>
+const parseMonth = d3.utcParse('%Y-%m');
+const fmtMonth = d3.utcFormat('%b %Y');
+const fmtShort = d3.utcFormat('%b');
+window.jtSel = window.jtSel || new Set();
+window.jtSeriesColor = (i) => dash.colors[i % dash.colors.length];
+
+dash.calc('totals', {
+  title: 'Days per topic, all months',
+  description: 'Sum of each topic\'s monthly day counts.',
+  inputs: ['topics'],
+  fn: (topics) => {
+    const sums = d3.rollups(topics, (v) => d3.sum(v, (r) => +r.days), (r) => r.topic);
+    return sums.map(([topic, days]) => ({topic, days})).sort((a, b) => b.days - a.days);
+  },
+});
+
+dash.calc('folded', {
+  title: 'Top topics plus Other, per month',
+  description: 'With more than eight topics, the seven with the most days keep their own line and the rest are summed per month as Other.',
+  inputs: ['topics'],
+  fn: (topics) => {
+    const order = d3.rollups(topics, (v) => d3.sum(v, (r) => +r.days), (r) => r.topic)
+      .sort((a, b) => b[1] - a[1]).map((d) => d[0]);
+    const k = order.length > 8 ? 7 : order.length;
+    const keep = new Set(order.slice(0, k));
+    const rows = topics.filter((r) => keep.has(r.topic)).map((r) => ({month: r.month, topic: r.topic, days: +r.days}));
+    const names = order.slice(0, k);
+    if (order.length > k) {
+      const otherName = 'Other (' + order.slice(k).join(', ') + ')';
+      d3.rollups(topics.filter((r) => !keep.has(r.topic)), (v) => d3.sum(v, (r) => +r.days), (r) => r.month)
+        .forEach(([month, days]) => rows.push({month, topic: otherName, days}));
+      names.push(otherName);
+    }
+    const rank = new Map(names.map((t, i) => [t, i]));
+    return rows.sort((a, b) => rank.get(a.topic) - rank.get(b.topic) || d3.ascending(a.month, b.month));
+  },
+});
+
+dash.calc('summary', {
+  title: 'Headline numbers',
+  description: 'Journal days, first and last month, and the topic on the most days.',
+  inputs: ['entries', 'topics'],
+  fn: (entries, topics) => {
+    const sums = d3.rollups(topics, (v) => d3.sum(v, (r) => +r.days), (r) => r.topic).sort((a, b) => b[1] - a[1]);
+    const withEntries = entries.filter((r) => +r.entries > 0).map((r) => r.month).sort();
+    return [{
+      entries: d3.sum(entries, (r) => +r.entries),
+      first: withEntries[0], last: withEntries[withEntries.length - 1],
+      topTopic: sums[0][0], topDays: sums[0][1],
+    }];
+  },
+});
+
+function jtText(field, fmt) {
+  return (el) => {
+    const s = dash.data('summary');
+    el.classList.toggle('dash-skeleton', s.status === 'loading');
+    el.textContent = s.status === 'ok' && s.data[0] ? (fmt ? fmt(s.data[0][field]) : String(s.data[0][field])) : '—';
+  };
+}
+dash.draw('n-entries', jtText('entries'));
+dash.draw('first', jtText('first', (m) => fmtMonth(parseMonth(m))));
+dash.draw('last', jtText('last', (m) => fmtMonth(parseMonth(m))));
+dash.draw('top-topic', jtText('topTopic'));
+dash.draw('top-days', jtText('topDays', (n) => n + ' days'));
+
+function jtFail(el, st) {
+  el.classList.toggle('dash-skeleton', st === 'loading');
+  el.replaceChildren(document.createTextNode(st === 'error' ? 'The counts failed to load.' : '—'));
+}
+
+dash.draw('legend', (el) => {
+  const f = dash.data('folded');
+  if (f.status !== 'ok') { el.replaceChildren(); return; }
+  const sel = window.jtSel;
+  const names = [...new Set(f.data.map((r) => r.topic))];
+  [...sel].forEach((n) => { if (!names.includes(n)) sel.delete(n); });
+  const redraw = () => { dash.draw('legend'); dash.draw('main'); };
+  const items = names.map((n, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'jt-key';
+    b.setAttribute('aria-pressed', String(sel.has(n)));
+    b.style.opacity = sel.size === 0 || sel.has(n) ? '1' : '0.45';
+    const k = document.createElement('i'); k.style.background = jtSeriesColor(i);
+    b.append(k, document.createTextNode(n));
+    b.onclick = () => { sel.has(n) ? sel.delete(n) : sel.add(n); redraw(); };
+    return b;
+  });
+  if (sel.size) {
+    const c = document.createElement('button'); c.type = 'button'; c.className = 'jt-key jt-clear';
+    c.textContent = 'Show all'; c.onclick = () => { sel.clear(); redraw(); };
+    items.unshift(c);
+  }
+  const ref = document.createElement('span'); ref.className = 'jt-ref';
+  ref.append(document.createElement('i'), document.createTextNode('Journal days that month'));
+  items.push(ref);
+  el.replaceChildren(...items);
+});
+
+dash.draw('main', (el) => {
+  const f = dash.data('folded'), e = dash.data('entries');
+  if (f.status !== 'ok' || e.status !== 'ok') { jtFail(el, f.status === 'ok' ? e.status : f.status); return; }
+  el.classList.remove('dash-skeleton');
+  el.replaceChildren();
+  const W = el.clientWidth, H = 340, m = {t: 10, r: 14, b: 26, l: 30};
+  const names = [...new Set(f.data.map((r) => r.topic))];
+  const sel = window.jtSel, shown = (n) => sel.size === 0 || sel.has(n);
+  const months = e.data.map((r) => parseMonth(r.month));
+  const x = d3.scaleUtc().domain(d3.extent(months)).range([m.l, W - m.r]);
+  const y = d3.scaleLinear().domain([0, d3.max(e.data, (r) => +r.entries) || 1]).nice().range([H - m.b, m.t]);
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img')
+    .attr('aria-label', 'Line chart: journal days per month for each topic, with the monthly count of journal days for scale.');
+  svg.append('g').attr('class', 'gridline').attr('transform', `translate(${m.l},0)`)
+    .call(d3.axisLeft(y).ticks(5).tickSize(-(W - m.l - m.r)).tickFormat(''));
+  svg.append('g').attr('class', 'axis').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickSizeOuter(0));
+  const step = Math.max(1, Math.ceil(months.length / Math.max(2, Math.floor((W - m.l - m.r) / 52))));
+  svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`)
+    .call(d3.axisBottom(x).tickValues(months.filter((_, i) => i % step === 0))
+      .tickFormat((d, i) => (i === 0 || d.getUTCMonth() === 0 ? d3.utcFormat('%b %y')(d) : fmtShort(d))).tickSizeOuter(0));
+  const line = d3.line().x((r) => x(parseMonth(r.month))).y((r) => y(r.v));
+  svg.append('path').datum(e.data.map((r) => ({month: r.month, v: +r.entries})))
+    .attr('fill', 'none').attr('stroke-width', 1.5).attr('stroke-dasharray', '4 3').style('stroke', 'var(--cds-chart-muted)').attr('d', line);
+  const byTopic = d3.group(f.data, (r) => r.topic);
+  names.forEach((n, i) => {
+    if (!shown(n)) return;
+    svg.append('path').datum(byTopic.get(n).map((r) => ({month: r.month, v: r.days})))
+      .attr('fill', 'none').attr('stroke-width', 2).attr('stroke-linejoin', 'round').style('stroke', jtSeriesColor(i)).attr('d', line);
+  });
+  const cross = svg.append('line').attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--cds-chart-reference)').attr('opacity', 0);
+  const tip = d3.select(el).append('div').attr('class', 'tip').style('display', 'none');
+  const show = (ev) => {
+    const [px] = d3.pointer(ev, svg.node());
+    const i = d3.minIndex(months, (d) => Math.abs(x(d) - px));
+    const mo = e.data[i].month, mx = x(months[i]);
+    cross.attr('x1', mx).attr('x2', mx).attr('opacity', 1);
+    tip.style('display', null).selectAll('*').remove();
+    tip.append('b').text(fmtMonth(months[i]));
+    names.map((n, j) => ({n, c: jtSeriesColor(j), v: (byTopic.get(n).find((r) => r.month === mo) || {days: 0}).days}))
+      .filter((r) => shown(r.n)).sort((a, b) => b.v - a.v).forEach((r) => {
+        const d = tip.append('div'); const l = d.append('span');
+        l.append('i').style('background', r.c); l.append('span').text(r.n); d.append('span').text(r.v);
+      });
+    const d = tip.append('div'); d.append('span').text('Journal days that month'); d.append('span').text(e.data[i].entries);
+    const tw = tip.node().offsetWidth;
+    tip.style('left', Math.max(0, mx + 12 + tw > W ? mx - 12 - tw : mx + 12) + 'px').style('top', m.t + 'px');
+  };
+  svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b)
+    .attr('fill', 'transparent').on('pointermove', show).on('pointerdown', show)
+    .on('pointerleave', () => { cross.attr('opacity', 0); tip.style('display', 'none'); });
+});
+
+function jtMini(holder, t, focus, months, yMax) {
+  const W = holder.clientWidth, H = 110, m = {t: 6, r: 6, b: 18, l: 22};
+  const x = d3.scaleUtc().domain(d3.extent(months)).range([m.l, W - m.r]);
+  const y = d3.scaleLinear().domain([0, yMax || 1]).nice().range([H - m.b, m.t]);
+  const svg = d3.select(holder).append('svg').attr('width', W).attr('height', H).attr('role', 'img')
+    .attr('aria-label', `Line chart of journal days per month on ${focus}, against the other topics in grey.`);
+  svg.append('g').attr('class', 'axis').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(2).tickSizeOuter(0));
+  svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`)
+    .call(d3.axisBottom(x).tickValues([months[0], months[months.length - 1]]).tickFormat(d3.utcFormat('%b %y')).tickSizeOuter(0))
+    .call((g) => { g.selectAll('.tick:first-of-type text').attr('text-anchor', 'start'); g.selectAll('.tick:last-of-type text').attr('text-anchor', 'end'); });
+  const line = d3.line().x((r) => x(parseMonth(r.month))).y((r) => y(+r.days));
+  const groups = d3.group(t, (r) => r.topic);
+  for (const [n, rows] of groups) if (n !== focus)
+    svg.append('path').datum(rows).attr('fill', 'none').attr('stroke-width', 1).attr('opacity', 0.6).style('stroke', 'var(--cds-chart-muted)').attr('d', line);
+  const mine = groups.get(focus) || [];
+  svg.append('path').datum(mine).attr('fill', 'none').attr('stroke-width', 2).style('stroke', dash.colors[0]).attr('d', line);
+  const dot = svg.append('circle').attr('r', 4).style('fill', dash.colors[0]).attr('opacity', 0);
+  const tip = d3.select(holder).append('div').attr('class', 'tip').style('display', 'none').style('min-width', '0');
+  const show = (ev) => {
+    const [px] = d3.pointer(ev, svg.node());
+    const i = d3.minIndex(months, (d) => Math.abs(x(d) - px));
+    const r = mine[i]; if (!r) return;
+    dot.attr('cx', x(months[i])).attr('cy', y(+r.days)).attr('opacity', 1);
+    tip.style('display', null).text(`${fmtMonth(months[i])}: ${r.days} days`);
+    const tw = tip.node().offsetWidth, mx = x(months[i]);
+    tip.style('left', Math.max(0, mx + 10 + tw > W ? mx - 10 - tw : mx + 10) + 'px').style('top', '0px');
+  };
+  svg.append('rect').attr('x', m.l).attr('y', 0).attr('width', W - m.l - m.r).attr('height', H - m.b)
+    .attr('fill', 'transparent').on('pointermove', show).on('pointerdown', show)
+    .on('pointerleave', () => { dot.attr('opacity', 0); tip.style('display', 'none'); });
+}
+
+dash.draw('minis', (el) => {
+  const t = dash.data('topics'), s = dash.data('totals');
+  if (t.status !== 'ok' || s.status !== 'ok') { jtFail(el, t.status === 'ok' ? s.status : t.status); return; }
+  el.classList.remove('dash-skeleton');
+  el.replaceChildren();
+  const months = [...new Set(t.data.map((r) => r.month))].sort().map(parseMonth);
+  const yMax = d3.max(t.data, (r) => +r.days);
+  const cards = s.data.map((row) => {
+    const card = document.createElement('div'); card.className = 'card';
+    const h = document.createElement('h3'); const tot = document.createElement('span');
+    const n = document.createElement('span');
+    n.dataset.source = 'totals'; n.dataset.field = 'days'; n.dataset.where = 'topic=' + encodeURIComponent(row.topic);
+    n.textContent = String(row.days);
+    tot.append(n, document.createTextNode(' days'));
+    h.append(document.createTextNode(row.topic + ' '), tot);
+    const holder = document.createElement('div'); holder.className = 'mini';
+    card.append(h, holder); el.append(card);
+    return [holder, row.topic];
+  });
+  cards.forEach(([holder, topic]) => jtMini(holder, t.data, topic, months, yMax));
+});
+
+dash.draw('table', (el) => {
+  const t = dash.data('topics');
+  if (t.status !== 'ok') { el.replaceChildren(); return; }
+  const months = [...new Set(t.data.map((r) => r.month))].sort();
+  const totals = d3.rollups(t.data, (v) => d3.sum(v, (r) => +r.days), (r) => r.topic).sort((a, b) => b[1] - a[1]);
+  const byKey = new Map(t.data.map((r) => [r.topic + '|' + r.month, +r.days]));
+  const table = d3.select(el); table.selectAll('*').remove();
+  const hr = table.append('thead').append('tr');
+  hr.append('th').text('Topic');
+  months.forEach((mo) => hr.append('th').text(d3.utcFormat('%b %y')(parseMonth(mo))));
+  hr.append('th').text('Total');
+  const tb = table.append('tbody');
+  totals.forEach(([topic, sum]) => {
+    const tr = tb.append('tr');
+    tr.append('td').text(topic);
+    months.forEach((mo) => tr.append('td').attr('data-source', 'topics').attr('data-field', 'days')
+      .attr('data-where', 'topic=' + encodeURIComponent(topic) + '&month=' + mo).text(byKey.get(topic + '|' + mo) || 0));
+    tr.append('td').text(sum);
+  });
+});
+</script>
