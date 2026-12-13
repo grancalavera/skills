@@ -198,7 +198,7 @@ def main():
     (STATE / "digests").mkdir(parents=True, exist_ok=True)
     (STATE / "logs").mkdir(parents=True, exist_ok=True)
 
-    if obsidian("vault", "info=name") != VAULT_NAME:
+    if obsidian("vault", "info=name").lower() != VAULT_NAME:
         sys.exit(f"Obsidian's active vault is not '{VAULT_NAME}'. Open it in Obsidian, then rerun.")
     vault = obsidian("vault", "info=path")
 
