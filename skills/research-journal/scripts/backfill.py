@@ -26,8 +26,8 @@ For each local day with Claude Code activity on this machine and no entry yet, o
      or that the agent replied SKIP; stops at the first failure.
 
 A day the agent skips (nothing worth an entry) leaves no entry, so the next run tries it again.
-Pushes the vault once at the end (unless --no-push or --no-sign). --no-sign makes the agents'
-commits unsigned, for a run too long for the signing agent to stay unlocked; the script then
+Pushes the vault once at the end (unless --no-push or --no-sign). --no-sign tells each agent to
+commit unsigned (`git -c commit.gpgsign=false`), for a run too long for the signing agent to stay unlocked; the script then
 skips the push and prints the command that signs every unpushed commit in one pass. Days run in order because each entry
 carries open questions forward from earlier entries.
 """
@@ -157,12 +157,15 @@ Leon's request: back-fill the research journal for {day} on this machine ({machi
 The day's sessions are already collected in {digest}. Read that file instead of running collect_day.py.{history_note}
 
 Differences from the skill's steps, for this batch run:
-- Commit the entry, but do not push; the batch pushes once at the end.
+- Commit the entry, but do not push; the batch pushes once at the end.{sign_note}
 - Do not run `obsidian open`.
 - Do not edit references/taste.md.
 - If the digest holds nothing worth a journal entry (only trivial or ops prompts), write no note, make no commit, and reply with the single line `SKIP: <reason>`.
 - Otherwise end your reply with the line `DONE: <note file name>`.
 """
+
+SIGN_NOTE = """
+- Commit unsigned, with `git -C <vault> -c commit.gpgsign=false commit ...`: Leon chose this for the batch, which he signs in one pass at the end."""
 
 HISTORY_NOTE = """
 
@@ -225,23 +228,18 @@ def main():
     if a.dry_run or not todo:
         return 0
 
-    env = os.environ.copy()
-    if a.no_sign:
-        # One-off git config for the agents only (GIT_CONFIG_COUNT/KEY/VALUE); the vault's config stays as it is.
-        n = int(env.get("GIT_CONFIG_COUNT", "0"))
-        env.update({"GIT_CONFIG_COUNT": str(n + 1), f"GIT_CONFIG_KEY_{n}": "commit.gpgsign", f"GIT_CONFIG_VALUE_{n}": "false"})
-
     for i, (day, source) in enumerate(todo, 1):
         digest = STATE / "digests" / f"{day}.md"
         prompt = PROMPT.format(skill=SKILL, day=day, machine=machine, digest=digest,
-                               history_note=HISTORY_NOTE if source == "history" else "")
+                               history_note=HISTORY_NOTE if source == "history" else "",
+                               sign_note=SIGN_NOTE if a.no_sign else "")
         print(f"[{i}/{len(todo)}] {day} ({source}) …", flush=True)
         base = vault_head(vault)
         run = subprocess.run(
             ["claude", "-p", prompt, "--model", "sonnet", "--effort", "medium",
              "--no-session-persistence", "--output-format", "json",
              "--add-dir", str(SKILL), str(STATE), "--allowedTools", *ALLOWED_TOOLS],
-            cwd=vault, env=env, capture_output=True, text=True,
+            cwd=vault, capture_output=True, text=True,
         )
         (STATE / "logs" / f"{day}.json").write_text(run.stdout + ("\n--- stderr ---\n" + run.stderr if run.stderr else ""))
         try:
