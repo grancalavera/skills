@@ -241,7 +241,7 @@ function jtMini(holder, t, focus, months, yMax) {
     const i = d3.minIndex(months, (d) => Math.abs(x(d) - px));
     const r = mine[i]; if (!r) return;
     dot.attr('cx', x(months[i])).attr('cy', y(+r.days)).attr('opacity', 1);
-    tip.style('display', null).text(`${fmtMonth(months[i])}: ${r.days} days`);
+    tip.style('display', null).text(fmtMonth(months[i]) + ': ' + r.days + ' days');
     const tw = tip.node().offsetWidth, mx = x(months[i]);
     tip.style('left', Math.max(0, mx + 10 + tw > W ? mx - 10 - tw : mx + 10) + 'px').style('top', '0px');
   };
