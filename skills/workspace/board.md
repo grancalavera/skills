@@ -52,13 +52,13 @@ A card's owner is its assignee. A PR with no assignee is owned by its author. Th
 
 ## Outcomes
 
-An agent ends its work with exactly one outcome, in its report and, when it posts a hand-back comment, in that comment's marker line. The marker line opens every comment an agent posts:
+An agent ends its work with exactly one outcome, in its report and, when it posts a hand-back comment, in that comment's marker line. The marker line opens every comment an agent posts and names the model that wrote it:
 
 ```
-> 🤖 Posted by an agent · <outcome>
+> 🤖 Posted by an agent (<model>) · <outcome>
 ```
 
-Comments that carry no outcome (a progress note) use `> 🤖 Posted by an agent` alone.
+`<model>` is the agent's own full model ID, as its system prompt gives it (for example `claude-fable-5-2`). Comments that carry no outcome (a progress note) use `> 🤖 Posted by an agent (<model>)` alone.
 
 | Outcome | Agent reports | Dispatcher moves |
 | ------- | ------------- | ---------------- |

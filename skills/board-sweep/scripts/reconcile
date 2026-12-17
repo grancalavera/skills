@@ -38,7 +38,7 @@ from pathlib import Path
 CONFIG = "workspace.toml"
 ROLES = ("needs-triage", "needs-info", "ready-for-agent", "ready-for-human",
          "in-progress", "in-review", "done", "wontfix")
-MARKER = re.compile(r"^> 🤖 Posted by an agent(?: · (\S+))?")
+MARKER = re.compile(r"^> 🤖 Posted by an agent(?: \([^)]*\))?(?: · (\S+))?")
 OUTCOMES = {"review", "needs-info", "ready-for-human", "failed"}
 STALL = timedelta(hours=2)
 FAILED_CHECKS = {"FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"}
