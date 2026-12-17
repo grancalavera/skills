@@ -72,7 +72,7 @@ Each agent report ends with one outcome (defined in [board.md](../workspace/boar
 | `needs-info <comment URL>` | Move the card that holds the comment (the URL without its `#…` fragment) to `needs-info`. | Ready for your decision |
 | `ready-for-human <comment URL>` | Move the card that holds the comment to `ready-for-human`. | Needs your action |
 | `answer <path>` | Nothing on the board. | Answer ready |
-| `failed <reason>` | Launch the same brief once more with the reason added. On a second failure, post a comment on the card that opens `> 🤖 Posted by an agent · ready-for-human` and says what failed and what the user must do, move the card to `ready-for-human`, and notify. | Needs your action |
+| `failed <reason>` | Launch the same brief once more with the reason added. On a second failure, post a comment on the card that opens `> 🤖 Posted by an agent (<model>) · ready-for-human`, with the dispatcher's own model ID, and says what failed and what the user must do, move the card to `ready-for-human`, and notify. | Needs your action |
 
 A report may name two outcomes (a split question, or `review` plus `ready-for-human` for a PR into a non-default branch); apply both.
 
