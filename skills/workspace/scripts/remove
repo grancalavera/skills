@@ -9,6 +9,10 @@ upstream or ahead of it, or commits on no remote, and lists them. Otherwise dele
 directory, from the current one upward, that holds workspace.toml. Leaves
 committing workspace.toml to the user.
 
+Rejects a name that add would reject (see project_name.py), and refuses when
+<root>/projects/<name> is a symlink or resolves outside <root>/projects/, so a
+hand-edited workspace.toml can't send the deletion elsewhere.
+
 Usage: remove <name>
 """
 
@@ -22,6 +26,9 @@ import shutil
 import subprocess
 import tomllib
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+from project_name import check_name  # noqa: E402
 
 CONFIG = "workspace.toml"
 USAGE = "Usage: remove <name>"
@@ -94,6 +101,7 @@ def main() -> None:
     if len(sys.argv) != 2:
         sys.exit(USAGE)
     name = sys.argv[1]
+    check_name(name)
     root = find_root()
     config = root / CONFIG
     text = config.read_text()
@@ -104,7 +112,13 @@ def main() -> None:
     if name not in projects:
         sys.exit(f"{name} is not in {CONFIG}.")
 
+    projects_dir = (root / "projects").resolve()
     path = root / "projects" / name
+    # Delete only a real folder directly inside projects/, never a link's target.
+    if path.is_symlink():
+        sys.exit(f"{path.relative_to(root)} is a symlink; remove it by hand. Nothing changed.")
+    if path.resolve().parent != projects_dir:
+        sys.exit(f"{path.resolve()} lies outside {projects_dir}; nothing changed.")
     if path.exists():
         found = unfinished_work(root, path)
         if found:

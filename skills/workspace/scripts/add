@@ -25,9 +25,11 @@ import subprocess
 import tomllib
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+from project_name import check_name  # noqa: E402
+
 CONFIG = "workspace.toml"
 DEFAULT_BRANCH = "main"
-NAME = re.compile(r"^[A-Za-z0-9_-]+$")
 USAGE = "Usage: add [--branch <branch>] <owner/repo | remote> [name]"
 SHORTHAND = re.compile(r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
 GITHUB_URL = re.compile(
@@ -110,8 +112,7 @@ def parse_args(args: list[str]) -> tuple[str, str, str]:
 
 def main() -> None:
     remote, name, branch = parse_args(sys.argv[1:])
-    if not NAME.match(name):
-        sys.exit(f"'{name}' isn't a valid project name. Use letters, digits, '-' and '_'.")
+    check_name(name)
 
     root = find_root()
     config = root / CONFIG
