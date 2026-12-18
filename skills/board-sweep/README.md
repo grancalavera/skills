@@ -9,12 +9,12 @@ stateDiagram-v2
     [*] --> Reconcile: timer fires
     Reconcile: scripts/reconcile --in-flight ...
     Reconcile --> Failed: exit 1 or 2, or timeout
-    Failed --> [*]: notify once, skip pickups
+    Failed --> [*]: log once, skip pickups
     Reconcile --> Outcomes: exit 0
     Outcomes: apply marker outcomes on unheld in-progress cards
     Outcomes --> PickUp
     PickUp: claim and launch eligible ready-for-agent items, up to 3 agents
     PickUp --> Report
-    Report: notify on changed drift, log any change
+    Report: log changed drift and any change
     Report --> [*]
 ```
