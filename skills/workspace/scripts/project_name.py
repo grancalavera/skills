@@ -7,10 +7,10 @@ letters, digits, '-' and '_': no separators, no '..', no absolute paths.
 import re
 import sys
 
-NAME = re.compile(r"^[A-Za-z0-9_-]+$")
+NAME = re.compile(r"[A-Za-z0-9_-]+")
 
 
 def check_name(name: str) -> None:
     """Exit with a message unless name is a valid project name."""
-    if not NAME.match(name):
+    if not NAME.fullmatch(name):
         sys.exit(f"'{name}' isn't a valid project name. Use letters, digits, '-' and '_'.")
