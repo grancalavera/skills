@@ -1,6 +1,6 @@
 ---
 name: workspace
-description: Sets up a workspace around an existing GitHub board, finds its root, projects, board and worktree names from its `workspace.toml`, and syncs, adds or removes its projects. Use when the user says "set up a workspace", "sync the workspace", "add a project" or "remove a project", when you start work in a worktree, or when another skill needs a workspace fact.
+description: Sets up a workspace around a GitHub board, creating a new board when the user asks, finds its root, projects, board and worktree names from its `workspace.toml`, and syncs, adds or removes its projects. Use when the user says "set up a workspace", "sync the workspace", "add a project" or "remove a project", when you start work in a worktree, or when another skill needs a workspace fact.
 compatibility: Requires Python 3.11+ and Git; setup, and `scripts/add` with `owner/repo`, also need the GitHub CLI (`gh`).
 ---
 
@@ -23,13 +23,23 @@ Layout under the root:
 
 ## Set up
 
-The board must already exist on GitHub, with a Status option named after each lane role ([workspace-toml.md](workspace-toml.md#building-the-board)). Setup never creates a board or changes its lanes. The user names the board: its owner and number, or its URL (`https://github.com/orgs/<owner>/projects/<number>`, or `/users/<owner>/…`). If they have not, ask for it and stop until they answer. Never search for a board or pick one yourself, even one whose lanes fit. From the directory that becomes the root, run:
+Setup needs a GitHub board with a Status option named after each lane role ([workspace-toml.md](workspace-toml.md#building-the-board)). The user names the board: its owner and number, or its URL (`https://github.com/orgs/<owner>/projects/<number>`, or `/users/<owner>/…`). If they have not, ask which board to use and offer to create a new one, then stop until they answer. Never search for a board or pick an existing one yourself, even one whose lanes fit.
+
+If the user wants a new board, ask only for its **owner**: the organization or user that owns the workspace's repos. Don't guess it. The **title** defaults to the workspace directory's name; pass another only if the user asks for one. From the directory that becomes the root, run:
+
+```bash
+<this skill's dir>/scripts/create-board <owner> [title]
+```
+
+It checks that `gh` has the `project` scope, refuses when the owner already has a board with that title, creates the board, gives its Status field the eight lanes in board order, and prints the board's URL, its number and the `init` command to run next. It only ever creates a board; it never edits an existing one. On exit 1, report its message.
+
+With the board's owner and number, from the directory that becomes the root, run:
 
 ```bash
 <this skill's dir>/scripts/init <owner> <number>
 ```
 
-It checks that `gh` has the `project` scope and that the board has all eight lanes, then creates whatever is missing: `workspace.toml` with `[board]` and `[board.lanes]` filled in, `projects/`, `worktrees/`, `scratchpad/`, `.gitignore` lines that ignore those three folders, `AGENTS.md` from [assets/AGENTS.md](assets/AGENTS.md) (the workspace's conventions: layout, facts and process, adding and removing projects, the board, the dispatcher), a `CLAUDE.md` symlink to it, and `mise.toml` with Python. It needs Git and `gh` on the path already, logged in; `mise.toml` names `gh` in a comment but doesn't pin it, because mise's `gh` install fails its signature check, and prints the step it cannot do: `mise trust && mise install`. When a lane is missing, it names it and stops without writing anything. Rerun it, with or without the arguments, to check an existing workspace: it reports any `[board]` value that differs from GitHub and leaves `workspace.toml` unchanged, never overwrites `AGENTS.md` or `mise.toml`, reports tools `mise.toml` lacks, and reports a `CLAUDE.md` that is not a symlink to it. Done when it exits 0; on exit 1, report each listed problem. Then add each repo with `scripts/add`.
+It checks that `gh` has the `project` scope and that the board has all eight lanes, and never creates a board or changes its lanes. Then it creates whatever is missing: `workspace.toml` with `[board]` and `[board.lanes]` filled in, `projects/`, `worktrees/`, `scratchpad/`, `.gitignore` lines that ignore those three folders, `AGENTS.md` from [assets/AGENTS.md](assets/AGENTS.md) (the workspace's conventions: layout, facts and process, adding and removing projects, the board, the dispatcher), a `CLAUDE.md` symlink to it, and `mise.toml` with Python. It needs Git and `gh` on the path already, logged in; `mise.toml` names `gh` in a comment but doesn't pin it, because mise's `gh` install fails its signature check, and prints the step it cannot do: `mise trust && mise install`. When a lane is missing, it names it and stops without writing anything. Rerun it, with or without the arguments, to check an existing workspace: it reports any `[board]` value that differs from GitHub and leaves `workspace.toml` unchanged, never overwrites `AGENTS.md` or `mise.toml`, reports tools `mise.toml` lacks, and reports a `CLAUDE.md` that is not a symlink to it. Done when it exits 0; on exit 1, report each listed problem. Then add each repo with `scripts/add`.
 
 ## Sync, add and remove projects
 
