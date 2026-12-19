@@ -6,7 +6,7 @@ compatibility: Requires Python 3.11+, Git and the GitHub CLI (`gh`).
 
 # Board sweep
 
-One pass keeps the board in step with GitHub and fills free agent slots. Only the dispatcher session runs it, and only in a workspace whose `workspace.toml` has a `[board]`. Lane roles, movers and outcomes are in the `workspace` skill's [board.md](../workspace/board.md); claims, briefs and notifications are in the [dispatcher](../dispatcher/SKILL.md) skill.
+One pass keeps the board in step with GitHub and fills free agent slots. Only the dispatcher session runs it, and only in a workspace whose `workspace.toml` has a `[board]`. Lane roles, movers and outcomes are in the `workspace` skill's [board.md](../workspace/board.md); claims and briefs are in the [dispatcher](../dispatcher/SKILL.md) skill.
 
 ## Steps
 
@@ -18,10 +18,10 @@ One pass keeps the board in step with GitHub and fills free agent slots. Only th
 
    It adds missing PRs and sub-issues to the board, makes terminal moves, removes worktrees whose PR merged or closed, rewrites the drift report, and prints one JSON object (keys below). It never moves a card into or out of `needs-info`, `ready-for-human` or `ready-for-agent`.
    - **Exit 0**: go on with its JSON.
-   - **Exit 1** (bad `workspace.toml`, no `gh`) or **exit 2** (GitHub failed or timed out), or the Bash timeout: skip steps 2 and 3 this pass. [Notify](../dispatcher/SKILL.md#notify) the user with title "Board sweep failed" and the script's stderr, on the first failing pass only; stay silent until a pass succeeds again.
-2. **Apply outcomes.** For each entry in `outcomes` (an agent's marker comment on one of the user's `in-progress` cards with no running agent), apply it as the dispatcher's [Outcomes](../dispatcher/SKILL.md#outcomes) section describes, and notify.
+   - **Exit 1** (bad `workspace.toml`, no `gh`) or **exit 2** (GitHub failed or timed out), or the Bash timeout: skip steps 2 and 3 this pass. On the first failing pass only, log one line in the dispatcher session: "Board sweep failed:" and the script's stderr. Stay silent until a pass succeeds again.
+2. **Apply outcomes.** For each entry in `outcomes` (an agent's marker comment on one of the user's `in-progress` cards with no running agent), apply it as the dispatcher's [Outcomes](../dispatcher/SKILL.md#outcomes) section describes.
 3. **Pick up.** Free slots = 3 minus the agents doing work in your in-flight list. Take entries from the top of `eligible`, up to the free slots; board order is priority. The script has already dropped items that are blocked, assigned to someone else, or in flight. For each, [claim](../dispatcher/SKILL.md#claim) the card and launch an agent with the dispatcher's [brief](../dispatcher/brief.md), marked as resumed work when the card has comments from an earlier agent.
-4. **Report.** When `drift.changed` is true and `drift.lines` is not empty, notify: title "Board drift", the first line as the message, the file path as the link. Log one line in the dispatcher session for any pass that added, moved, removed, claimed or launched anything; a pass that changed nothing ends silently.
+4. **Report.** When `drift.changed` is true and `drift.lines` is not empty, log one line in the dispatcher session: "Board drift:", the first line and the drift file's path. Log one line in the dispatcher session for any pass that added, moved, removed, claimed or launched anything; a pass that changed nothing ends silently.
 
 The pass is done when every outcome is applied and every free slot holds an eligible item or `eligible` has none left.
 
