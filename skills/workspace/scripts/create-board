@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Create a new GitHub Projects (v2) board with the eight lane roles.
+
+Checks that gh has the project scope, refuses when the owner already has a
+board with that title (open or closed), creates the board, and replaces its
+Status field's options with one per lane role, in board order, in a single
+updateProjectV2Field call. Prints the board's URL and number and the init
+command to run next.
+
+It only ever creates a board. It never edits an existing one: sending Status
+options without their IDs drops every card's Status.
+
+The title defaults to the current directory's name: run it from the workspace
+root.
+
+Usage: create-board <owner> [title]
+"""
+
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+USAGE = "Usage: create-board <owner> [title]"
+TIMEOUT = 60
+# Each lane role in board order, with the colour and description its Status
+# option gets. The names must match init's ROLES exactly.
+LANES = (
+    ("needs-triage", "GRAY", "New and unevaluated."),
+    ("needs-info", "YELLOW", "Waiting on an answer or decision from the user."),
+    ("ready-for-agent", "BLUE", "Fully specified. An agent may take it."),
+    ("ready-for-human", "ORANGE", "A person must act: judgment, access, a manual step, or testing by hand."),
+    ("in-progress", "PURPLE", "Someone is working on it."),
+    ("in-review", "PINK", "A PR is ready for review."),
+    ("done", "GREEN", "The PR merged, or the issue closed as completed."),
+    ("wontfix", "RED", "The PR closed unmerged, or the issue closed as not planned."),
+)
+MUTATION = """
+mutation($fieldId: ID!, $options: [ProjectV2SingleSelectFieldOptionInput!]!) {
+  updateProjectV2Field(input: {fieldId: $fieldId, singleSelectOptions: $options}) {
+    projectV2Field { ... on ProjectV2SingleSelectField { options { name } } }
+  }
+}
+"""
+
+
+def gh(*args: str, stdin: str | None = None) -> str:
+    try:
+        result = subprocess.run(["gh", *args], input=stdin, capture_output=True, text=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        sys.exit(f"gh {' '.join(args[:2])} timed out after {TIMEOUT} s.")
+    if result.returncode != 0:
+        sys.exit(f"gh {' '.join(args[:2])} failed: {result.stderr.strip() or 'no output'}")
+    return result.stdout
+
+
+def check_gh() -> None:
+    if not shutil.which("gh"):
+        sys.exit("The GitHub CLI (gh) is not installed. Install it (brew install gh) and run again.")
+    result = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True)
+    if result.returncode != 0:
+        sys.exit("gh is not logged in. Run: gh auth login")
+    status = result.stdout + result.stderr
+    scopes = next((line for line in status.splitlines() if "Token scopes" in line), None)
+    if scopes is not None and "'project'" not in scopes:
+        sys.exit("gh's token lacks the project scope. Run: gh auth refresh -s project")
+    print("  ✓ gh: logged in with the project scope")
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    if not 1 <= len(args) <= 2 or not args[0].strip():
+        sys.exit(USAGE)
+    owner = args[0]
+    title = args[1] if len(args) == 2 else Path.cwd().name
+    if not title.strip():
+        sys.exit(f"{USAGE}\nThe title is empty.")
+
+    print(f"Creating board {title!r} for {owner} ...")
+    check_gh()
+    if owner == "@me":
+        owner = gh("api", "user", "--jq", ".login").strip()
+
+    boards = json.loads(gh("project", "list", "--owner", owner, "--closed", "--limit", "1000", "--format", "json"))
+    same = [b for b in boards.get("projects", []) if b.get("title") == title]
+    if same:
+        found = ", ".join(f"#{b.get('number')} {b.get('url', '')}".strip() for b in same)
+        sys.exit(f"{owner} already has a board titled {title!r}: {found}.\n"
+                 "Nothing was created. Use that board with init, or pick another title.")
+
+    project = json.loads(gh("project", "create", "--owner", owner, "--title", title, "--format", "json"))
+    number, url = project["number"], project.get("url", "")
+    print(f"  ✓ board {owner}/{number}: created")
+
+    fields = json.loads(gh("project", "field-list", str(number), "--owner", owner,
+                           "--format", "json", "--limit", "100"))
+    status = next((f for f in fields.get("fields", []) if f.get("name") == "Status"), None)
+    if not status:
+        sys.exit(f"Board {owner}/{number} ({url}) has no Status field. Add the lanes by hand: "
+                 "see workspace-toml.md, Building the board.")
+
+    # A brand-new board has no items, so replacing its default options loses nothing.
+    options = [{"name": name, "color": color, "description": text} for name, color, text in LANES]
+    body = json.dumps({"query": MUTATION, "variables": {"fieldId": status["id"], "options": options}})
+    reply = json.loads(gh("api", "graphql", "--input", "-", stdin=body))
+    field = ((reply.get("data") or {}).get("updateProjectV2Field") or {}).get("projectV2Field") or {}
+    names = [o.get("name") for o in field.get("options", [])]
+    wanted = [name for name, _, _ in LANES]
+    if names != wanted:
+        sys.exit(f"Board {owner}/{number} ({url}) was created, but its Status options are {names}, "
+                 f"not {wanted}. Fix them on GitHub, or delete the board and run again.")
+    print(f"  ✓ board {owner}/{number}: Status has the eight lanes, in order")
+
+    print(f"\nBoard: {url}\nNumber: {number}\n\nNext, from the workspace root:\n"
+          f"  {Path(__file__).resolve().parent / 'init'} {owner} {number}")
+
+
+if __name__ == "__main__":
+    main()

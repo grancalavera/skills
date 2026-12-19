@@ -18,7 +18,11 @@ One file at the workspace root holds every fact the `workspace`, `dispatch`, `di
 
 ## Building the board
 
-The skills assume a board whose Status field has one option per lane role, named exactly after the role. To set one up:
+The skills assume a board whose Status field has one option per lane role, named exactly after the role.
+
+**The quick way:** from the workspace root, run the `workspace` skill's `scripts/create-board <owner> [title]` (the title defaults to the directory's name). It creates a new board with the eight lanes in order and prints the `init` command to run next; it refuses when the owner already has a board with that title. Then do step 4 below. It never edits an existing board, so use the manual steps to fit one you already have.
+
+To set one up by hand:
 
 1. **Create or pick a GitHub Projects (v2) board** owned by the user or organization that owns the repos: `gh project create --owner <owner> --title "<title>"`. The `gh` token needs the `project` scope (`gh auth refresh -s project`).
 2. **Give its Status field the eight lanes**, in this order, named exactly: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `in-progress`, `in-review`, `done`, `wontfix`. Rename or add options in the board's settings, or with the GraphQL `updateProjectV2Field` mutation. Pass each existing option's `id` in that mutation: an option sent without its `id` is new, and every item in a dropped option loses its Status.
