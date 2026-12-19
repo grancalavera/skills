@@ -28,6 +28,6 @@ stateDiagram-v2
         Claim --> Waiting: card held by someone else, tell user
         Launch --> Waiting: background sub-agent tracked
         Waiting --> Outcome: sub-agent reports
-        Outcome --> Waiting: move card, notify user
+        Outcome --> Waiting: move card
     }
 ```

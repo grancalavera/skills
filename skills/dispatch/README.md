@@ -1,6 +1,6 @@
 # dispatch
 
-Sends a task verbatim to the workspace's long-running `dispatcher-<workspace>` session so this session stays free. Results reach the user through notifications and the board, never through this session.
+Sends a task verbatim to the workspace's long-running `dispatcher-<workspace>` session so this session stays free. Results reach the user through the board, never through this session.
 
 ## Workflow
 
