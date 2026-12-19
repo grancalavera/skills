@@ -1,10 +1,10 @@
 # SkillSpector suppressions for `mise run scan`. See
-# https://github.com/NVIDIA/SkillSpector/blob/v2.13.7/docs/SUPPRESSION.md
+# https://github.com/NVIDIA/SkillSpector/blob/v2.13.9/docs/SUPPRESSION.md
 #
 # Each rule must name the rule id, the file, and the message, and say why the
 # finding is a false positive. `path` is relative to the skill folder.
 version: 2
-scanner_version: 2.13.7
+scanner_version: 2.13.9
 rules:
   # youtube-transcript fetches third-party transcripts over the network by
   # design. Accept that one capability for this skill only, until transcript
